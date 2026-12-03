@@ -35,6 +35,7 @@ describe('Notification dispatch H6-A policy', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     if (createdHospitalIds.length > 0) {
@@ -75,6 +76,7 @@ describe('Notification dispatch H6-A policy', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

@@ -10,6 +10,7 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
+import { DIAGNOSTICS_VERIFY_PERMISSION } from './diagnostics.permissions';
 import { DiagnosticsService } from './diagnostics.service';
 import { EnterResultDto } from './dto/enter-result.dto';
 import { FeatureGuard } from '../plans/feature.guard';
@@ -33,7 +34,7 @@ export class DiagnosticOrderItemController {
   }
 
   @Post(':id/verify')
-  @RequirePermissions('diagnostics:manage')
+  @RequirePermissions(DIAGNOSTICS_VERIFY_PERMISSION)
   verifyResult(@Request() req: any, @Param('id') id: string) {
     return this.diagnosticsService.verifyResult(req.user, id);
   }

@@ -122,6 +122,7 @@ describe('Appointment status state machine integration', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     await prisma.job.deleteMany({
@@ -150,6 +151,7 @@ describe('Appointment status state machine integration', () => {
   const itDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

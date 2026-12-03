@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuditService } from '../audit/audit.service';
+import { AuthSessionService } from '../auth/auth-session.service';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { UsersService } from '../users/users.service';
 import {
@@ -76,7 +77,11 @@ describe('RBAC role management integration', () => {
 
     const audit = new AuditService(prisma as never);
     rolesService = new RolesService(prisma as never, audit);
-    usersService = new UsersService(prisma as never, audit);
+    usersService = new UsersService(
+      prisma as never,
+      audit,
+      new AuthSessionService(prisma as never),
+    );
 
     hospitalA = (
       await prisma.hospital.create({
@@ -184,6 +189,7 @@ describe('RBAC role management integration', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

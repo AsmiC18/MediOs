@@ -41,6 +41,7 @@ import { LoginRateLimitService } from './login-rate-limit.service';
 import { RateLimitStoreService } from '../common/rate-limit/rate-limit-store.service';
 import { RefreshRateLimitService } from './refresh-rate-limit.service';
 import { hashRefreshToken } from './refresh-token.util';
+import { failIfDatabaseUnavailable } from '../test-support/database-integration-test.util';
 
 const jwt = require('jsonwebtoken') as typeof import('jsonwebtoken');
 
@@ -140,6 +141,7 @@ describe('AuthService J2 (integration)', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     await prisma.auditLog.deleteMany({ where: { hospitalId } });
@@ -154,6 +156,7 @@ describe('AuthService J2 (integration)', () => {
   const itDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await rateLimitStore.deleteScope('login');
@@ -233,12 +236,32 @@ describe('AuthService J2 (integration)', () => {
   });
 
   describe('refresh', () => {
+    itDb('login access token includes sid matching AuthSession', async () => {
+      const result = await login();
+      const decoded = jwt.decode(result.accessToken) as {
+        sid?: string;
+        sub?: string;
+      };
+      expect(decoded.sid).toBeTruthy();
+      const session = await prisma.authSession.findUnique({
+        where: { id: decoded.sid! },
+      });
+      expect(session?.userId).toBe(userId);
+      expect(decoded.sub).toBe(userId);
+    });
+
     itDb('returns new tokens and revokes old session', async () => {
       const first = await login();
       const refreshed = await service.refresh(first.refreshToken, '127.0.0.1');
 
       expect(refreshed.accessToken).toBeDefined();
       expect(refreshed.refreshToken).not.toBe(first.refreshToken);
+      const firstClaims = jwt.decode(first.accessToken) as { sid?: string };
+      const refreshedClaims = jwt.decode(refreshed.accessToken) as {
+        sid?: string;
+      };
+      expect(refreshedClaims.sid).toBeTruthy();
+      expect(refreshedClaims.sid).not.toBe(firstClaims.sid);
 
       const oldHash = hashRefreshToken(first.refreshToken);
       const oldSession = await prisma.authSession.findUnique({

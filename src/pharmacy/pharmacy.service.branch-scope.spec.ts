@@ -287,7 +287,7 @@ describe('PharmacyService branch scope', () => {
         id: prescriptionId,
         hospitalId,
         patientId,
-        status: PrescriptionStatus.ISSUED,
+        status: PrescriptionStatus.ACTIVE,
         items: [
           { id: prescriptionItemId, quantity: 10, medicationName: 'Med' },
         ],
@@ -317,7 +317,7 @@ describe('PharmacyService branch scope', () => {
         id: prescriptionId,
         hospitalId,
         patientId,
-        status: PrescriptionStatus.ISSUED,
+        status: PrescriptionStatus.ACTIVE,
         items: [
           { id: prescriptionItemId, quantity: 10, medicationName: 'Med' },
         ],

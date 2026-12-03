@@ -1,10 +1,12 @@
 import {
   BadRequestException,
   Injectable,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { AbdmRegistrationStatus } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../common/prisma/prisma.service';
+import { AbdmEnvironmentService } from './abdm-environment.service';
 import { AbdmHfrSearchService, HfrFacilitySummary } from './abdm-hfr-search.service';
 import { LinkHfrDto } from './dto/link-hfr.dto';
 import { SearchHfrDto } from './dto/search-hfr.dto';
@@ -25,6 +27,7 @@ export class AbdmHfrService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly hfrSearchService: AbdmHfrSearchService,
+    private readonly environmentService: AbdmEnvironmentService,
   ) {}
 
   async getHfr(user: AuthenticatedUser) {
@@ -56,6 +59,13 @@ export class AbdmHfrService {
     }
 
     const verifyWithRegistry = dto.verifyWithRegistry === true;
+    if (
+      verifyWithRegistry &&
+      this.environmentService.getRuntimeMode() === 'disabled'
+    ) {
+      throw new ServiceUnavailableException('ABDM integration is disabled');
+    }
+
     let facility: HfrFacilitySummary | null = null;
 
     if (verifyWithRegistry) {
@@ -75,7 +85,7 @@ export class AbdmHfrService {
     const mappedStatus = facility
       ? mapHfrFacilityStatusToRegistrationStatus(facility.facilityStatus)
       : null;
-    const hfrStatus = mappedStatus ?? AbdmRegistrationStatus.PENDING;
+    const hfrStatus = this.resolveStoredHfrStatus(mappedStatus);
     const hfrVerifiedAt =
       hfrStatus === AbdmRegistrationStatus.REGISTERED ? now : null;
 
@@ -152,6 +162,10 @@ export class AbdmHfrService {
       throw new BadRequestException('Hospital does not have a linked HFR ID to sync');
     }
 
+    if (this.environmentService.getRuntimeMode() === 'disabled') {
+      throw new ServiceUnavailableException('ABDM integration is disabled');
+    }
+
     const searchResult = await this.hfrSearchService.searchByFacilityId(
       existing.hfrId,
     );
@@ -170,7 +184,7 @@ export class AbdmHfrService {
     const mappedStatus = mapHfrFacilityStatusToRegistrationStatus(
       facility.facilityStatus,
     );
-    const hfrStatus = mappedStatus ?? AbdmRegistrationStatus.PENDING;
+    const hfrStatus = this.resolveStoredHfrStatus(mappedStatus);
     const hfrVerifiedAt =
       hfrStatus === AbdmRegistrationStatus.REGISTERED
         ? existing.hfrVerifiedAt ?? now
@@ -206,5 +220,26 @@ export class AbdmHfrService {
     });
 
     return this.getHfr(user);
+  }
+
+  private resolveStoredHfrStatus(
+    mappedStatus: 'PENDING' | 'REGISTERED' | 'SUSPENDED' | null,
+  ): AbdmRegistrationStatus {
+    const hfrStatus =
+      mappedStatus === 'REGISTERED'
+        ? AbdmRegistrationStatus.REGISTERED
+        : mappedStatus === 'SUSPENDED'
+          ? AbdmRegistrationStatus.SUSPENDED
+          : AbdmRegistrationStatus.PENDING;
+    if (
+      this.environmentService.getRuntimeMode() === 'disabled' &&
+      hfrStatus === AbdmRegistrationStatus.REGISTERED
+    ) {
+      throw new ServiceUnavailableException(
+        'ABDM integration is disabled; HFR facilities cannot be marked registered',
+      );
+    }
+
+    return hfrStatus;
   }
 }

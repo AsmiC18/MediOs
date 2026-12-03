@@ -291,6 +291,7 @@ describe('Patient privacy (DPDP foundation) integration', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

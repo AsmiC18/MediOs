@@ -45,6 +45,7 @@ describe('Rate limiting J3 (PostgreSQL store)', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     await prisma.rateLimitBucket.deleteMany({
@@ -62,6 +63,7 @@ describe('Rate limiting J3 (PostgreSQL store)', () => {
   const itDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();
@@ -70,6 +72,7 @@ describe('Rate limiting J3 (PostgreSQL store)', () => {
 
   beforeEach(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     process.env.LOGIN_RATE_LIMIT_MAX_ATTEMPTS = '3';

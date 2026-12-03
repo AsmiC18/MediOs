@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module';
 
 import { CommonModule } from '../common/common.module';
+import { HospitalsModule } from '../hospitals/hospitals.module';
 
 import { JobModule } from '../jobs/job.module';
 
@@ -40,11 +41,13 @@ import { NotificationEmailResendController } from './notification-email-resend.c
 
 import { NotificationEmailResendService } from './notification-email-resend.service';
 
+import { PatientEmailRecipientService } from './patient-email-recipient.service';
+
 
 
 @Module({
 
-  imports: [CommonModule, JobModule, AuditModule],
+  imports: [CommonModule, JobModule, AuditModule, HospitalsModule],
 
   controllers: [
     StaffNotificationsController,
@@ -69,6 +72,8 @@ import { NotificationEmailResendService } from './notification-email-resend.serv
     NotificationDeliveryStatsService,
 
     NotificationEmailResendService,
+
+    PatientEmailRecipientService,
 
     InAppNotificationAdapter,
 

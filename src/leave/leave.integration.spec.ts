@@ -109,6 +109,7 @@ describe('Leave integration (S2B)', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     await prisma.leave.deleteMany({
@@ -132,6 +133,7 @@ describe('Leave integration (S2B)', () => {
   const itDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

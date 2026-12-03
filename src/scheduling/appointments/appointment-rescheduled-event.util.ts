@@ -1,19 +1,21 @@
 import { Prisma } from '@prisma/client';
-import { NOTIFICATION_CHANNEL_WHATSAPP } from '../../notifications/notification.constants';
 import { DomainEventEnvelope } from '../../notifications/domain-event.types';
+import {
+  PATIENT_EMAIL_SUBJECT,
+  buildPatientEmailEventSnapshot,
+  type PatientEmailEventSnapshot,
+} from '../../notifications/patient-email-event-payload.util';
 import { APPOINTMENT_ENTITY_TYPE } from './appointment-booked-event.util';
 
 export const APPOINTMENT_RESCHEDULED_EVENT_TYPE = 'appointment.rescheduled';
 
-export type AppointmentRescheduledEventSnapshot = {
+export type AppointmentRescheduledEventSnapshot = PatientEmailEventSnapshot & {
   appointmentId: string;
   patientId: string;
   hospitalId: string;
   branchId: string | null;
   previousScheduledAt: string;
   scheduledAt: string;
-  channel: typeof NOTIFICATION_CHANNEL_WHATSAPP;
-  text: string;
 };
 
 export type AppointmentForRescheduledEvent = {
@@ -49,6 +51,10 @@ function buildAppointmentRescheduledText(
 export function buildAppointmentRescheduledEventPayload(
   appointment: AppointmentForRescheduledEvent,
 ): AppointmentRescheduledEventSnapshot {
+  const text = buildAppointmentRescheduledText(
+    appointment.previousStartAt,
+    appointment.newStartAt,
+  );
   return {
     appointmentId: appointment.id,
     patientId: appointment.patientId,
@@ -56,11 +62,10 @@ export function buildAppointmentRescheduledEventPayload(
     branchId: appointment.branchId,
     previousScheduledAt: appointment.previousStartAt.toISOString(),
     scheduledAt: appointment.newStartAt.toISOString(),
-    channel: NOTIFICATION_CHANNEL_WHATSAPP,
-    text: buildAppointmentRescheduledText(
-      appointment.previousStartAt,
-      appointment.newStartAt,
-    ),
+    ...buildPatientEmailEventSnapshot({
+      emailSubject: PATIENT_EMAIL_SUBJECT.appointmentRescheduled,
+      text,
+    }),
   };
 }
 

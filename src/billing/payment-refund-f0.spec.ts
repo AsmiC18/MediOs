@@ -12,6 +12,7 @@ import { createMockInvoiceSplitPayerService } from './invoice-split-payer.test-u
 import { PaymentsService } from './payments.service';
 import { RefundsService } from './refunds.service';
 import { RazorpayError } from './razorpay.errors';
+import { createMockRazorpayMerchantResolver } from './razorpay-merchant.test-util';
 import { RazorpayService } from './razorpay.service';
 
 describe('Payment and refund F0 uncertain submission', () => {
@@ -103,16 +104,19 @@ describe('Payment and refund F0 uncertain submission', () => {
         createRefund: jest.fn(),
       };
       const splitPayer = createMockInvoiceSplitPayerService();
+      const merchantResolver = createMockRazorpayMerchantResolver();
       refundsService = new RefundsService(
         prisma as never,
         auditService as never,
         razorpayService as never,
+        merchantResolver as never,
         splitPayer,
       );
       paymentsService = new PaymentsService(
         prisma as never,
         auditService as never,
         razorpayService as never,
+        merchantResolver as never,
         refundsService,
         splitPayer,
       );
@@ -434,16 +438,19 @@ describe('Payment and refund F0 uncertain submission', () => {
 
       const auditMock = { log: jest.fn().mockResolvedValue(undefined) };
       const splitPayer = createMockInvoiceSplitPayerService();
+      const merchantResolver = createMockRazorpayMerchantResolver();
       refundsService = new RefundsService(
         prisma as never,
         auditMock as never,
         razorpayMock as unknown as RazorpayService,
+        merchantResolver as never,
         splitPayer,
       );
       paymentsService = new PaymentsService(
         prisma as never,
         auditMock as never,
         razorpayMock as unknown as RazorpayService,
+        merchantResolver as never,
         refundsService,
         splitPayer,
       );
@@ -451,6 +458,7 @@ describe('Payment and refund F0 uncertain submission', () => {
 
     afterAll(async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await prisma.paymentWebhookEvent.deleteMany({});
@@ -466,6 +474,7 @@ describe('Payment and refund F0 uncertain submission', () => {
     const itWithDb = (name: string, fn: () => Promise<void>) => {
       it(name, async () => {
         if (!dbAvailable) {
+          failIfDatabaseUnavailable(dbAvailable);
           return;
         }
         await withDbIntegrationLock(fn);

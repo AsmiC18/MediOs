@@ -121,6 +121,7 @@ describe('PatientsService at-risk system job', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     await prisma.appointment.deleteMany({
@@ -138,6 +139,7 @@ describe('PatientsService at-risk system job', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

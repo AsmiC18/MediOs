@@ -24,7 +24,9 @@ import {
 } from '../common/auth/branch-scope.util';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { DomainEventOutboxService } from '../notifications/domain-event-outbox.service';
+import { DIAGNOSTICS_VERIFY_PERMISSION } from './diagnostics.permissions';
 import { buildDiagnosticOrderCompletedDomainEvent } from './diagnostic-order-completed-event.util';
+import { isReleasedDiagnosticResult } from './utils/diagnostic-result-release.util';
 import { CreateDiagnosticOrderDto } from './dto/create-diagnostic-order.dto';
 import { DiagnosticOrderQueryDto } from './dto/diagnostic-order-query.dto';
 import { EnterResultDto } from './dto/enter-result.dto';
@@ -181,6 +183,79 @@ export class DiagnosticsService {
     if (!isAllowedDiagnosticOrderTransition(currentStatus, nextStatus)) {
       throw new BadRequestException(
         `Cannot transition diagnostic order from ${currentStatus} to ${nextStatus}`,
+      );
+    }
+  }
+
+  /** Serializes result entry, verification, and completion for one order. */
+  private async lockDiagnosticOrder(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ): Promise<void> {
+    const lockKey = `diagnostic-order-mutation:${orderId}`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+  }
+
+  private async assertVerificationPermission(
+    user: AuthenticatedUser,
+  ): Promise<void> {
+    const actor = await this.prisma.user.findFirst({
+      where: { id: user.sub, hospitalId: user.hospitalId },
+      select: {
+        role: {
+          select: {
+            permissions: {
+              where: { permission: { name: DIAGNOSTICS_VERIFY_PERMISSION } },
+              select: { roleId: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (!actor || actor.role.permissions.length === 0) {
+      throw new ForbiddenException(
+        'Diagnostic result verification requires diagnostics:verify',
+      );
+    }
+  }
+
+  private assertResultMutable(status: DiagnosticOrderStatus): void {
+    if (status === DiagnosticOrderStatus.CANCELLED) {
+      throw new BadRequestException('Cancelled orders cannot receive results');
+    }
+
+    if (status === DiagnosticOrderStatus.COMPLETED) {
+      throw new BadRequestException('Completed orders cannot be modified');
+    }
+
+    if (!canEnterResult(status)) {
+      throw new BadRequestException(
+        'Results can only be entered after sample collection',
+      );
+    }
+  }
+
+  private assertOrderItemsReadyToComplete(
+    items: Array<{
+      resultValue: string | null;
+      status: DiagnosticOrderItemStatus;
+      verifiedAt: Date | null;
+    }>,
+  ): void {
+    const missingResults = items.filter((item) => !item.resultValue?.trim());
+    if (missingResults.length > 0) {
+      throw new BadRequestException(
+        'All order items must have results before completion',
+      );
+    }
+
+    const unverified = items.filter(
+      (item) => !isReleasedDiagnosticResult(item),
+    );
+    if (unverified.length > 0) {
+      throw new BadRequestException(
+        'All order items must be verified before completion',
       );
     }
   }
@@ -501,41 +576,43 @@ export class DiagnosticsService {
     dto: EnterResultDto,
   ) {
     const item = await this.findOwnedOrderItem(user, itemId);
-    const order = item.order;
+    this.assertResultMutable(item.order.status);
 
-    if (order.status === DiagnosticOrderStatus.CANCELLED) {
-      throw new BadRequestException('Cancelled orders cannot receive results');
-    }
+    const updatedItem = await this.prisma.$transaction(async (tx) => {
+      await this.lockDiagnosticOrder(tx, item.order.id);
 
-    if (order.status === DiagnosticOrderStatus.COMPLETED) {
-      throw new BadRequestException('Completed orders cannot be modified');
-    }
+      const currentOrder = await tx.diagnosticOrder.findFirst({
+        where: { id: item.order.id, hospitalId: user.hospitalId },
+        select: { id: true, status: true, branchId: true },
+      });
 
-    if (!canEnterResult(order.status)) {
-      throw new BadRequestException(
-        'Results can only be entered after sample collection',
-      );
-    }
+      if (!currentOrder) {
+        throw new NotFoundException('Diagnostic order not found');
+      }
 
-    const updatedItem = await this.prisma.diagnosticOrderItem.update({
-      where: { id: item.id },
-      data: {
-        resultValue: dto.resultValue.trim(),
-        resultUnit: dto.resultUnit?.trim() ?? null,
-        referenceRange: dto.referenceRange?.trim() ?? null,
-        resultFlag: dto.resultFlag ?? null,
-        resultNotes: dto.resultNotes?.trim() ?? null,
-        resultedAt: new Date(),
-        resultedByUserId: user.sub,
-        status: DiagnosticOrderItemStatus.RESULTED,
-        verifiedAt: null,
-        verifiedByUserId: null,
-      },
-      include: {
-        order: { include: orderInclude },
-        resultedBy: { select: { id: true, name: true, email: true } },
-        verifiedBy: { select: { id: true, name: true, email: true } },
-      },
+      assertBranchAccess(user, currentOrder.branchId);
+      this.assertResultMutable(currentOrder.status);
+
+      return tx.diagnosticOrderItem.update({
+        where: { id: item.id },
+        data: {
+          resultValue: dto.resultValue.trim(),
+          resultUnit: dto.resultUnit?.trim() ?? null,
+          referenceRange: dto.referenceRange?.trim() ?? null,
+          resultFlag: dto.resultFlag ?? null,
+          resultNotes: dto.resultNotes?.trim() ?? null,
+          resultedAt: new Date(),
+          resultedByUserId: user.sub,
+          status: DiagnosticOrderItemStatus.RESULTED,
+          verifiedAt: null,
+          verifiedByUserId: null,
+        },
+        include: {
+          order: { include: orderInclude },
+          resultedBy: { select: { id: true, name: true, email: true } },
+          verifiedBy: { select: { id: true, name: true, email: true } },
+        },
+      });
     });
 
     await this.auditService.log({
@@ -543,11 +620,11 @@ export class DiagnosticsService {
       entity: 'DiagnosticOrderItem',
       entityId: updatedItem.id,
       hospitalId: user.hospitalId,
-      branchId: order.branchId,
+      branchId: updatedItem.order.branchId,
       userId: user.sub,
       metadata: {
-        orderId: order.id,
-        orderNumber: order.orderNumber,
+        orderId: updatedItem.order.id,
+        orderNumber: updatedItem.order.orderNumber,
         testCode: updatedItem.testCode,
         resultFlag: updatedItem.resultFlag,
       },
@@ -574,28 +651,69 @@ export class DiagnosticsService {
 
   async verifyResult(user: AuthenticatedUser, itemId: string) {
     const item = await this.findOwnedOrderItem(user, itemId);
-    const order = item.order;
+    await this.assertVerificationPermission(user);
 
-    if (order.status === DiagnosticOrderStatus.CANCELLED) {
+    if (item.order.status === DiagnosticOrderStatus.CANCELLED) {
       throw new BadRequestException('Cancelled orders cannot be verified');
+    }
+
+    if (item.order.status === DiagnosticOrderStatus.COMPLETED) {
+      throw new BadRequestException('Completed orders cannot be modified');
     }
 
     if (!item.resultValue?.trim()) {
       throw new BadRequestException('Result must be entered before verification');
     }
 
-    const updatedItem = await this.prisma.diagnosticOrderItem.update({
-      where: { id: item.id },
-      data: {
-        verifiedAt: new Date(),
-        verifiedByUserId: user.sub,
-        status: DiagnosticOrderItemStatus.VERIFIED,
-      },
-      include: {
-        order: { include: orderInclude },
-        resultedBy: { select: { id: true, name: true, email: true } },
-        verifiedBy: { select: { id: true, name: true, email: true } },
-      },
+    const updatedItem = await this.prisma.$transaction(async (tx) => {
+      await this.lockDiagnosticOrder(tx, item.order.id);
+
+      const current = await tx.diagnosticOrderItem.findFirst({
+        where: { id: item.id, hospitalId: user.hospitalId },
+        include: {
+          order: { select: { id: true, status: true, branchId: true, orderNumber: true } },
+        },
+      });
+
+      if (!current) {
+        throw new NotFoundException('Diagnostic order item not found');
+      }
+
+      assertBranchAccess(user, current.order.branchId);
+
+      if (current.order.status === DiagnosticOrderStatus.CANCELLED) {
+        throw new BadRequestException('Cancelled orders cannot be verified');
+      }
+
+      if (current.order.status === DiagnosticOrderStatus.COMPLETED) {
+        throw new BadRequestException('Completed orders cannot be modified');
+      }
+
+      if (!current.resultValue?.trim()) {
+        throw new BadRequestException(
+          'Result must be entered before verification',
+        );
+      }
+
+      if (current.resultedByUserId === user.sub) {
+        throw new BadRequestException(
+          'A user cannot verify a result they entered',
+        );
+      }
+
+      return tx.diagnosticOrderItem.update({
+        where: { id: current.id },
+        data: {
+          verifiedAt: new Date(),
+          verifiedByUserId: user.sub,
+          status: DiagnosticOrderItemStatus.VERIFIED,
+        },
+        include: {
+          order: { include: orderInclude },
+          resultedBy: { select: { id: true, name: true, email: true } },
+          verifiedBy: { select: { id: true, name: true, email: true } },
+        },
+      });
     });
 
     await this.auditService.log({
@@ -603,11 +721,11 @@ export class DiagnosticsService {
       entity: 'DiagnosticOrderItem',
       entityId: updatedItem.id,
       hospitalId: user.hospitalId,
-      branchId: order.branchId,
+      branchId: updatedItem.order.branchId,
       userId: user.sub,
       metadata: {
-        orderId: order.id,
-        orderNumber: order.orderNumber,
+        orderId: updatedItem.order.id,
+        orderNumber: updatedItem.order.orderNumber,
         testCode: updatedItem.testCode,
       },
     });
@@ -640,25 +758,52 @@ export class DiagnosticsService {
       );
     }
 
-    const missingResults = order.items.filter(
-      (item) => !item.resultValue?.trim(),
-    );
-
-    if (missingResults.length > 0) {
-      throw new BadRequestException(
-        'All order items must have results before completion',
-      );
-    }
-
     this.assertTransition(order.status, DiagnosticOrderStatus.COMPLETED);
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const persisted = await tx.diagnosticOrder.update({
-        where: { id: order.id },
+      await this.lockDiagnosticOrder(tx, order.id);
+
+      const locked = await tx.diagnosticOrder.findFirst({
+        where: { id: order.id, hospitalId: user.hospitalId },
+        include: { items: true },
+      });
+
+      if (!locked) {
+        throw new NotFoundException('Diagnostic order not found');
+      }
+
+      assertBranchAccess(user, locked.branchId);
+
+      if (!canCompleteOrder(locked.status)) {
+        throw new BadRequestException(
+          `Order cannot be completed when status is ${locked.status}`,
+        );
+      }
+
+      this.assertTransition(locked.status, DiagnosticOrderStatus.COMPLETED);
+      this.assertOrderItemsReadyToComplete(locked.items);
+
+      const completedAt = new Date();
+      const marked = await tx.diagnosticOrder.updateMany({
+        where: {
+          id: locked.id,
+          hospitalId: user.hospitalId,
+          status: locked.status,
+        },
         data: {
           status: DiagnosticOrderStatus.COMPLETED,
-          completedAt: new Date(),
+          completedAt,
         },
+      });
+
+      if (marked.count !== 1) {
+        throw new ConflictException(
+          'Diagnostic order status changed before completion',
+        );
+      }
+
+      const persisted = await tx.diagnosticOrder.findFirstOrThrow({
+        where: { id: locked.id, hospitalId: user.hospitalId },
         include: orderInclude,
       });
 
@@ -708,7 +853,7 @@ export class DiagnosticsService {
         userId: user.sub,
         metadata: {
           orderNumber: persisted.orderNumber,
-          previousStatus: order.status,
+          previousStatus: locked.status,
           newStatus: persisted.status,
           itemCount: persisted.items.length,
         },
@@ -759,7 +904,10 @@ export class DiagnosticsService {
   private mapPatientDiagnosticOrders(
     patientId: string,
     orders: Prisma.DiagnosticOrderGetPayload<{ include: typeof orderInclude }>[],
+    options?: { portal?: boolean },
   ) {
+    const portal = options?.portal === true;
+
     return {
       patientId,
       orders: orders.map((order) => ({
@@ -770,15 +918,18 @@ export class DiagnosticsService {
         priority: order.priority,
         encounterId: order.encounterId,
         branchId: order.branchId,
-        tests: order.items.map((item) => ({
-          id: item.id,
-          testCode: item.testCode,
-          testName: item.testName,
-          status: item.status,
-          resultValue: item.resultValue,
-          resultFlag: item.resultFlag,
-          verifiedAt: item.verifiedAt,
-        })),
+        tests: order.items.map((item) => {
+          const released = !portal || isReleasedDiagnosticResult(item);
+          return {
+            id: item.id,
+            testCode: item.testCode,
+            testName: item.testName,
+            status: item.status,
+            resultValue: released ? item.resultValue : null,
+            resultFlag: released ? item.resultFlag : null,
+            verifiedAt: released ? item.verifiedAt : null,
+          };
+        }),
       })),
     };
   }
@@ -844,6 +995,6 @@ export class DiagnosticsService {
       metadata: { orderCount: orders.length, channel: 'patient_portal' },
     });
 
-    return this.mapPatientDiagnosticOrders(patientId, orders);
+    return this.mapPatientDiagnosticOrders(patientId, orders, { portal: true });
   }
 }

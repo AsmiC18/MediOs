@@ -1,6 +1,7 @@
 import {
   ClinicalEncounterStatus,
   ClinicalEncounterType,
+  Job,
   JobStatus,
   PrescriptionStatus,
   PrismaClient,
@@ -40,6 +41,7 @@ describe('Clinical prescription C3.1 integration', () => {
   let patientId: string;
   let encounterId: string;
 
+  let jobService: JobService;
   let clinicalService: ClinicalService;
   let pharmacyProcessService: PharmacyPrescriptionProcessService;
   let domainEventOutboxService: DomainEventOutboxService;
@@ -61,7 +63,7 @@ describe('Clinical prescription C3.1 integration', () => {
     }
 
     const auditService = new AuditService(prisma as never);
-    const jobService = new JobService(prisma as never);
+    jobService = new JobService(prisma as never);
     domainEventOutboxService = new DomainEventOutboxService(
       prisma as never,
       jobService,
@@ -159,43 +161,68 @@ describe('Clinical prescription C3.1 integration', () => {
 
   it('persists prescription with outbox and jobs in one transaction', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
-    const rx = await clinicalService.createPrescription(user(), encounterId, {
-      items: [{ medicationName: 'Paracetamol', quantity: 10 }],
-    });
+    const enqueuedDuringCreate: Job[] = [];
+    const originalEnqueue = jobService.enqueueWithClient.bind(jobService);
+    const enqueueSpy = jest
+      .spyOn(jobService, 'enqueueWithClient')
+      .mockImplementation(async (client, input) => {
+        const job = await originalEnqueue(client, input);
+        enqueuedDuringCreate.push(job);
+        return job;
+      });
 
-    const outbox = await prisma.domainEventOutbox.findFirstOrThrow({
-      where: {
-        hospitalId,
-        eventType: CLINICAL_PRESCRIPTION_CREATED_EVENT_TYPE,
-        entityId: rx.id,
-      },
-    });
+    try {
+      const rx = await clinicalService.createPrescription(user(), encounterId, {
+        items: [{ medicationName: 'Paracetamol', quantity: 10 }],
+      });
 
-    const notifJob = await prisma.job.findFirstOrThrow({
-      where: {
-        hospitalId,
-        type: JOB_TYPES.NOTIFICATION_DISPATCH,
-        idempotencyKey: `notification.dispatch:${outbox.id}`,
-      },
-    });
+      const outbox = await prisma.domainEventOutbox.findFirstOrThrow({
+        where: {
+          hospitalId,
+          eventType: CLINICAL_PRESCRIPTION_CREATED_EVENT_TYPE,
+          entityId: rx.id,
+        },
+      });
 
-    const pharmacyJob = await prisma.job.findFirstOrThrow({
-      where: {
-        hospitalId,
-        type: JOB_TYPES.PHARMACY_PRESCRIPTION_PROCESS,
-        idempotencyKey: `${JOB_TYPES.PHARMACY_PRESCRIPTION_PROCESS}:${outbox.id}`,
-      },
-    });
+      const notifFromEnqueue = enqueuedDuringCreate.find(
+        (job) => job.type === JOB_TYPES.NOTIFICATION_DISPATCH,
+      );
+      const pharmacyFromEnqueue = enqueuedDuringCreate.find(
+        (job) => job.type === JOB_TYPES.PHARMACY_PRESCRIPTION_PROCESS,
+      );
+      expect(notifFromEnqueue?.status).toBe(JobStatus.PENDING);
+      expect(pharmacyFromEnqueue?.status).toBe(JobStatus.PENDING);
 
-    expect(notifJob.status).toBe(JobStatus.PENDING);
-    expect(pharmacyJob.status).toBe(JobStatus.PENDING);
+      const notifJob = await prisma.job.findFirstOrThrow({
+        where: {
+          hospitalId,
+          type: JOB_TYPES.NOTIFICATION_DISPATCH,
+          idempotencyKey: `notification.dispatch:${outbox.id}`,
+        },
+      });
+
+      const pharmacyJob = await prisma.job.findFirstOrThrow({
+        where: {
+          hospitalId,
+          type: JOB_TYPES.PHARMACY_PRESCRIPTION_PROCESS,
+          idempotencyKey: `${JOB_TYPES.PHARMACY_PRESCRIPTION_PROCESS}:${outbox.id}`,
+        },
+      });
+
+      expect(notifJob.id).toBe(notifFromEnqueue?.id);
+      expect(pharmacyJob.id).toBe(pharmacyFromEnqueue?.id);
+    } finally {
+      enqueueSpy.mockRestore();
+    }
   });
 
   it('rolls back prescription when outbox insert fails', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -217,6 +244,7 @@ describe('Clinical prescription C3.1 integration', () => {
 
   it('emits status_changed once and skips duplicate status submission', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -253,6 +281,7 @@ describe('Clinical prescription C3.1 integration', () => {
 
   it('creates one pharmacy work item and survives handler retry', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -307,6 +336,7 @@ describe('Clinical prescription C3.1 integration', () => {
 
   it('rejects cross-tenant pharmacy processing', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -333,6 +363,7 @@ describe('Clinical prescription C3.1 integration', () => {
 
   it('creates notification with explicit clinical category and preference gate', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 

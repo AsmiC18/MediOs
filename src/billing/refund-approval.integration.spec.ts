@@ -76,6 +76,15 @@ describe('Refund approval workflow', () => {
       prisma as never,
       auditService as never,
       razorpayService as never,
+      {
+        resolveForPayment: jest.fn().mockResolvedValue({
+          scope: 'PLATFORM',
+          hospitalId: null,
+          keyId: 'rzp_test',
+          keySecret: 'secret',
+          credentialId: null,
+        }),
+      } as never,
       createMockInvoiceSplitPayerService(),
     );
   });
@@ -342,6 +351,7 @@ describe('Refund approval workflow', () => {
 
     afterAll(async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await prismaDb.refund.deleteMany({ where: { hospitalId: dbHospitalId } });
@@ -355,6 +365,7 @@ describe('Refund approval workflow', () => {
     const itDb = (name: string, fn: () => Promise<void>) => {
       it(name, async () => {
         if (!dbAvailable) {
+          failIfDatabaseUnavailable(dbAvailable);
           return;
         }
         await fn();

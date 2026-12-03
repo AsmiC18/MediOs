@@ -8,6 +8,7 @@ import { AuditService } from '../audit/audit.service';
 import { createMockInvoiceSplitPayerService } from './invoice-split-payer.test-util';
 import { PaymentsService } from './payments.service';
 import { RefundsService } from './refunds.service';
+import { createMockRazorpayMerchantResolver } from './razorpay-merchant.test-util';
 import { RazorpayService } from './razorpay.service';
 
 describe('PaymentsService Razorpay webhook (unit)', () => {
@@ -80,16 +81,19 @@ describe('PaymentsService Razorpay webhook (unit)', () => {
     };
     auditService = { log: jest.fn().mockResolvedValue(undefined) };
     const razorpayService = { createPaymentLink: jest.fn(), createRefund: jest.fn() };
+    const merchantResolver = createMockRazorpayMerchantResolver();
     const refundsService = new RefundsService(
       prisma as never,
       auditService as never,
       razorpayService as never,
+      merchantResolver as never,
       splitPayer,
     );
     paymentsService = new PaymentsService(
       prisma as never,
       auditService as never,
       razorpayService as never,
+      merchantResolver as never,
       refundsService,
       splitPayer,
     );

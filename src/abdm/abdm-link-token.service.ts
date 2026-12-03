@@ -80,6 +80,8 @@ export class AbdmLinkTokenService {
       return this.getMockLinkTokenResult(request);
     }
 
+    this.environmentService.assertLiveOperationsAllowed?.();
+
     const accessToken = await this.sessionService.getAccessToken();
     const gatewayBaseUrl = this.environmentService.getGatewayBaseUrl();
     const hiecmBasePath = this.environmentService.getHiecmApiBasePath();

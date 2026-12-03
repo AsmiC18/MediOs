@@ -1,6 +1,10 @@
 import { PrescriptionStatus, Prisma } from '@prisma/client';
-import { NOTIFICATION_CHANNEL_WHATSAPP } from '../../notifications/notification.constants';
 import { DomainEventEnvelope } from '../../notifications/domain-event.types';
+import {
+  PATIENT_EMAIL_SUBJECT,
+  buildPatientEmailEventSnapshot,
+  type PatientEmailEventSnapshot,
+} from '../../notifications/patient-email-event-payload.util';
 
 export const CLINICAL_PRESCRIPTION_CREATED_EVENT_TYPE =
   'clinical.prescription.created';
@@ -21,9 +25,9 @@ export type ClinicalPrescriptionEventSnapshot = {
   actorUserId: string;
   previousStatus?: PrescriptionStatus;
   newStatus?: PrescriptionStatus;
-  channel?: typeof NOTIFICATION_CHANNEL_WHATSAPP;
-  templateKey?: string;
-};
+} & Partial<PatientEmailEventSnapshot> & {
+    templateKey?: string;
+  };
 
 export type PrescriptionForClinicalEvent = {
   id: string;
@@ -48,6 +52,9 @@ export function clinicalPrescriptionStatusChangedIdempotencyKey(input: {
   return `${CLINICAL_PRESCRIPTION_STATUS_CHANGED_EVENT_TYPE}:${input.prescriptionId}:${input.previousStatus}->${input.newStatus}`;
 }
 
+const PRESCRIPTION_CREATED_TEXT =
+  'A new prescription has been issued for your visit. Sign in to the patient portal to view details.';
+
 export function buildClinicalPrescriptionCreatedPayload(input: {
   prescription: PrescriptionForClinicalEvent;
   actorUserId: string;
@@ -62,8 +69,11 @@ export function buildClinicalPrescriptionCreatedPayload(input: {
     status: input.prescription.status,
     occurredAt: input.occurredAt.toISOString(),
     actorUserId: input.actorUserId,
-    channel: NOTIFICATION_CHANNEL_WHATSAPP,
     templateKey: CLINICAL_PRESCRIPTION_CREATED_EVENT_TYPE,
+    ...buildPatientEmailEventSnapshot({
+      emailSubject: PATIENT_EMAIL_SUBJECT.prescriptionCreated,
+      text: PRESCRIPTION_CREATED_TEXT,
+    }),
   };
 }
 

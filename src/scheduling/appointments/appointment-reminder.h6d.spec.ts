@@ -79,6 +79,7 @@ describe('Appointment reminder H6-D scheduler (PostgreSQL)', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     if (createdHospitalIds.length > 0) {
@@ -119,6 +120,7 @@ describe('Appointment reminder H6-D scheduler (PostgreSQL)', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

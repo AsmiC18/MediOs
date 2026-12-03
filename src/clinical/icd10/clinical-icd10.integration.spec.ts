@@ -50,6 +50,7 @@ describe('ICD-10 catalogue and diagnosis validation', () => {
   const itDb = (name: string, fn: () => Promise<void>) =>
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();
@@ -154,6 +155,7 @@ describe('ICD-10 catalogue and diagnosis validation', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     await prisma.$disconnect();

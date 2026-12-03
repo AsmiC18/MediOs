@@ -326,7 +326,10 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
     expect(response.body).toEqual(
       expect.objectContaining({
         environment: 'SANDBOX',
+        runtimeMode: 'mock',
+        integrationEnabled: true,
         mockMode: true,
+        liveAbhaVerification: false,
         requestTimeoutMs: expect.any(Number),
       }),
     );

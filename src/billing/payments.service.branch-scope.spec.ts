@@ -14,6 +14,7 @@ import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { createMockInvoiceSplitPayerService } from './invoice-split-payer.test-util';
 import { PaymentsService } from './payments.service';
+import { createMockRazorpayMerchantResolver } from './razorpay-merchant.test-util';
 import { RazorpayService } from './razorpay.service';
 import { RefundsService } from './refunds.service';
 
@@ -96,16 +97,19 @@ describe('PaymentsService and RefundsService branch scope', () => {
       createRefund: jest.fn(),
     };
     const splitPayer = createMockInvoiceSplitPayerService();
+    const merchantResolver = createMockRazorpayMerchantResolver();
     refundsService = new RefundsService(
       prisma as unknown as PrismaService,
       auditService as unknown as AuditService,
       razorpayService as unknown as RazorpayService,
+      merchantResolver as never,
       splitPayer,
     );
     paymentsService = new PaymentsService(
       prisma as unknown as PrismaService,
       auditService as unknown as AuditService,
       razorpayService as unknown as RazorpayService,
+      merchantResolver as never,
       refundsService,
       splitPayer,
     );

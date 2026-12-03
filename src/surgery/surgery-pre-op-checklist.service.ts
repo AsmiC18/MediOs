@@ -83,6 +83,7 @@ export class SurgeryPreOpChecklistService {
         label: row.label,
         isRequired: row.isRequired,
       })),
+      skipDuplicates: true,
     });
   }
 

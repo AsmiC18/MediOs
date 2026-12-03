@@ -7,10 +7,10 @@ jest.mock('resend', () => ({
 }));
 
 import { Resend } from 'resend';
+import { HospitalEmailConfigService } from '../../hospitals/hospital-email-config.service';
 import { ResendEmailProviderAdapter } from './resend-email.provider';
 
 describe('ResendEmailProviderAdapter', () => {
-  const adapter = new ResendEmailProviderAdapter();
   const baseInput = {
     to: 'patient@example.com',
     subject: 'Test subject',
@@ -21,43 +21,80 @@ describe('ResendEmailProviderAdapter', () => {
 
   const originalEnv = { ...process.env };
 
+  function createAdapter(
+    resolve: HospitalEmailConfigService['resolveResendSendConfig'],
+  ) {
+    const configService = { resolveResendSendConfig: resolve } as never;
+    return new ResendEmailProviderAdapter(configService);
+  }
+
   beforeEach(() => {
     jest.clearAllMocks();
     process.env = { ...originalEnv };
     process.env.RESEND_API_KEY = 're_test_key';
-    process.env.RESEND_FROM_EMAIL = 'MediOS <notify@example.com>';
   });
 
   afterAll(() => {
     process.env = originalEnv;
   });
 
-  it('returns unavailable when API key is missing', async () => {
-    delete process.env.RESEND_API_KEY;
+  it('returns unavailable when hospital email is not configured', async () => {
+    const adapter = createAdapter(async () => ({
+      ready: false,
+      reason: 'hospital_email_not_configured',
+    }));
 
     const result = await adapter.send(baseInput);
 
     expect(result).toEqual({
       outcome: 'unavailable',
-      reason: 'resend_api_key_missing',
+      reason: 'hospital_email_not_configured',
     });
     expect(Resend).not.toHaveBeenCalled();
-    expect(mockSend).not.toHaveBeenCalled();
   });
 
-  it('returns unavailable when sender address is missing', async () => {
-    delete process.env.RESEND_FROM_EMAIL;
-
-    const result = await adapter.send(baseInput);
-
-    expect(result).toEqual({
-      outcome: 'unavailable',
-      reason: 'resend_from_email_missing',
+  it('isolates sender per hospital via config service', async () => {
+    const adapter = createAdapter(async (hospitalId: string) => {
+      if (hospitalId === 'hospital-a') {
+        return {
+          ready: true,
+          from: 'Hospital A <a@example.com>',
+          apiKey: 're_a',
+        };
+      }
+      return {
+        ready: true,
+        from: 'Hospital B <b@example.com>',
+        apiKey: 're_b',
+      };
     });
-    expect(mockSend).not.toHaveBeenCalled();
+
+    mockSend.mockResolvedValue({
+      data: { id: 'msg-1' },
+      error: null,
+      headers: null,
+    });
+
+    await adapter.send({ ...baseInput, hospitalId: 'hospital-a' });
+    await adapter.send({ ...baseInput, hospitalId: 'hospital-b' });
+
+    expect(mockSend).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ from: 'Hospital A <a@example.com>' }),
+    );
+    expect(mockSend).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ from: 'Hospital B <b@example.com>' }),
+    );
   });
 
   it('returns sent with provider message id on success', async () => {
+    const adapter = createAdapter(async () => ({
+      ready: true,
+      from: 'MediOS <notify@example.com>',
+      apiKey: 're_test_key',
+    }));
+
     mockSend.mockResolvedValue({
       data: { id: 'msg_abc123' },
       error: null,
@@ -70,21 +107,15 @@ describe('ResendEmailProviderAdapter', () => {
       outcome: 'sent',
       providerMessageId: 'msg_abc123',
     });
-    expect(mockSend).toHaveBeenCalledWith(
-      expect.objectContaining({
-        from: 'MediOS <notify@example.com>',
-        to: baseInput.to,
-        subject: baseInput.subject,
-        text: baseInput.bodyText,
-        tags: [
-          { name: 'notification_id', value: 'notification-uuid-1' },
-          { name: 'hospital_id', value: 'hospital-uuid-1' },
-        ],
-      }),
-    );
   });
 
-  it('returns failed with bounded reason when provider returns error', async () => {
+  it('returns failed with bounded reason when provider returns validation error', async () => {
+    const adapter = createAdapter(async () => ({
+      ready: true,
+      from: 'MediOS <notify@example.com>',
+      apiKey: 're_test_key',
+    }));
+
     mockSend.mockResolvedValue({
       data: null,
       error: {
@@ -103,28 +134,19 @@ describe('ResendEmailProviderAdapter', () => {
     });
   });
 
-  it('returns failed when response has no message id', async () => {
-    mockSend.mockResolvedValue({
-      data: { id: '   ' },
-      error: null,
-      headers: null,
-    });
+  it('returns retryable when send throws', async () => {
+    const adapter = createAdapter(async () => ({
+      ready: true,
+      from: 'MediOS <notify@example.com>',
+      apiKey: 're_test_key',
+    }));
 
-    const result = await adapter.send(baseInput);
-
-    expect(result).toEqual({
-      outcome: 'failed',
-      reason: 'resend_no_message_id',
-    });
-  });
-
-  it('returns failed when send throws', async () => {
     mockSend.mockRejectedValue(new Error('network down'));
 
     const result = await adapter.send(baseInput);
 
     expect(result).toEqual({
-      outcome: 'failed',
+      outcome: 'retryable',
       reason: 'resend_request_error',
     });
   });

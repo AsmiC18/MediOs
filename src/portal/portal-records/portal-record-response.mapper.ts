@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { isReleasedDiagnosticResult } from '../../diagnostics/utils/diagnostic-result-release.util';
 
 export type PortalPrescriptionItemResponse = {
   id: string;
@@ -186,15 +187,20 @@ export function mapPortalDiagnostics(raw: {
       priority: order.priority,
       encounterId: order.encounterId,
       branchId: order.branchId,
-      tests: order.tests.map((test) => ({
-        id: test.id,
-        testCode: test.testCode,
-        testName: test.testName,
-        status: test.status,
-        resultValue: test.resultValue,
-        resultFlag: test.resultFlag,
-        verifiedAt: test.verifiedAt?.toISOString() ?? null,
-      })),
+      tests: order.tests.map((test) => {
+        const released = isReleasedDiagnosticResult(test);
+        return {
+          id: test.id,
+          testCode: test.testCode,
+          testName: test.testName,
+          status: test.status,
+          resultValue: released ? test.resultValue : null,
+          resultFlag: released ? test.resultFlag : null,
+          verifiedAt: released
+            ? (test.verifiedAt?.toISOString() ?? null)
+            : null,
+        };
+      }),
     })),
   };
 }

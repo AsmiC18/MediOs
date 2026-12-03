@@ -123,6 +123,7 @@ describe('Patient portal privacy integration', () => {
   const itDb = (name: string, fn: () => Promise<void>, timeout?: number) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

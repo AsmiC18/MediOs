@@ -341,6 +341,7 @@ describe('Patient portal records integration', () => {
   const itDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

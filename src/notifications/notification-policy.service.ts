@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { AppointmentStatus, Notification } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
-import { NOTIFICATION_CHANNEL_WHATSAPP } from './notification.constants';
+import {
+  NOTIFICATION_CHANNEL_EMAIL,
+  NOTIFICATION_CHANNEL_WHATSAPP,
+} from './notification.constants';
 import { getNotificationPolicyMetadata } from './notification-policy-metadata.util';
 import {
   NOTIFICATION_POLICY_SKIP_REASON,
@@ -26,35 +29,51 @@ export class NotificationPolicyService {
     _context?: NotificationPolicyEvaluationContext,
   ): Promise<NotificationPolicyDecision> {
     const metadata = getNotificationPolicyMetadata(notification.category);
-
-    if (notification.channel !== NOTIFICATION_CHANNEL_WHATSAPP) {
-      return { action: 'ALLOW' };
-    }
+    const channel = notification.channel;
 
     if (
-      !metadata.requiresPatientWhatsAppPreference &&
-      !metadata.requiresAppointmentValidation
+      channel !== NOTIFICATION_CHANNEL_WHATSAPP &&
+      channel !== NOTIFICATION_CHANNEL_EMAIL
     ) {
       return { action: 'ALLOW' };
     }
 
+    const requiresPreference =
+      channel === NOTIFICATION_CHANNEL_WHATSAPP
+        ? metadata.requiresPatientWhatsAppPreference
+        : metadata.requiresPatientEmailPreference;
+
+    if (!requiresPreference && !metadata.requiresAppointmentValidation) {
+      return { action: 'ALLOW' };
+    }
+
     if (!notification.patientId) {
-      if (metadata.requiresPatientWhatsAppPreference) {
+      if (requiresPreference) {
         return this.skip(NOTIFICATION_POLICY_SKIP_REASON.NO_PATIENT);
       }
       return { action: 'ALLOW' };
     }
 
-    const whatsAppEnabled =
-      await this.patientNotificationPreferenceService.isWhatsAppTransactionalEnabled(
-        notification.hospitalId,
-        notification.patientId,
-      );
-    if (
-      metadata.requiresPatientWhatsAppPreference &&
-      !whatsAppEnabled
-    ) {
-      return this.skip(NOTIFICATION_POLICY_SKIP_REASON.PATIENT_WHATSAPP_OPTED_OUT);
+    if (channel === NOTIFICATION_CHANNEL_WHATSAPP && requiresPreference) {
+      const whatsAppEnabled =
+        await this.patientNotificationPreferenceService.isWhatsAppTransactionalEnabled(
+          notification.hospitalId,
+          notification.patientId,
+        );
+      if (!whatsAppEnabled) {
+        return this.skip(NOTIFICATION_POLICY_SKIP_REASON.PATIENT_WHATSAPP_OPTED_OUT);
+      }
+    }
+
+    if (channel === NOTIFICATION_CHANNEL_EMAIL && requiresPreference) {
+      const emailEnabled =
+        await this.patientNotificationPreferenceService.isEmailTransactionalEnabled(
+          notification.hospitalId,
+          notification.patientId,
+        );
+      if (!emailEnabled) {
+        return this.skip(NOTIFICATION_POLICY_SKIP_REASON.PATIENT_EMAIL_OPTED_OUT);
+      }
     }
 
     if (metadata.requiresAppointmentValidation) {
@@ -120,10 +139,7 @@ export class NotificationPolicyService {
 
     const snapshotMs = new Date(scheduledAt).getTime();
     const currentMs = appointment.startAt.getTime();
-    if (
-      !Number.isFinite(snapshotMs) ||
-      snapshotMs !== currentMs
-    ) {
+    if (!Number.isFinite(snapshotMs) || snapshotMs !== currentMs) {
       return this.skip(NOTIFICATION_POLICY_SKIP_REASON.APPOINTMENT_TIME_CHANGED);
     }
 

@@ -107,6 +107,7 @@ describe('Diagnostic aggregator (integration)', () => {
 
   it('sets MANUAL_REQUIRED via job without changing order to completed', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 

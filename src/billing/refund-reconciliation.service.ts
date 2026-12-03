@@ -17,6 +17,11 @@ import { RefundEntity } from './razorpay-provider.types';
 import { RazorpayReadError } from './razorpay.errors';
 import { RAZORPAY_RECONCILIATION_READER } from './razorpay-reconciliation.reader';
 import type { RazorpayReconciliationReader } from './razorpay-reconciliation.reader';
+import { RazorpayMerchantResolver } from './razorpay-merchant.resolver';
+import {
+  MerchantCredentialMissingError,
+  RazorpayMerchantContext,
+} from './razorpay-merchant.types';
 import { providerAmountsMatch } from './utils/razorpay-amount.util';
 
 @Injectable()
@@ -26,6 +31,7 @@ export class RefundReconciliationService {
     private readonly auditService: AuditService,
     @Inject(RAZORPAY_RECONCILIATION_READER)
     private readonly providerReader: RazorpayReconciliationReader,
+    private readonly razorpayMerchantResolver: RazorpayMerchantResolver,
   ) {}
 
   async reconcileRefund(
@@ -77,9 +83,38 @@ export class RefundReconciliationService {
       source: 'background_job' as const,
     };
 
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: refund.paymentId },
+    });
+    if (!payment) {
+      await this.auditReview(refund, context, 'mismatch', {
+        reason: 'payment_not_found_for_refund',
+      });
+      return this.result(refundId, hospitalId, 'mismatch', {
+        previousStatus: refund.status,
+        message: 'payment_not_found_for_refund',
+      });
+    }
+
+    let merchant: RazorpayMerchantContext;
+    try {
+      merchant = await this.razorpayMerchantResolver.resolveForPayment(payment);
+    } catch (error) {
+      if (error instanceof MerchantCredentialMissingError) {
+        await this.auditReview(refund, context, 'retryable_error', {
+          reason: 'merchant_credential_missing',
+        });
+        return this.result(refundId, hospitalId, 'retryable_error', {
+          previousStatus: refund.status,
+          message: 'merchant_credential_missing',
+        });
+      }
+      throw error;
+    }
+
     let providerRefund: RefundEntity;
     try {
-      const resolved = await this.resolveProviderRefund(refund);
+      const resolved = await this.resolveProviderRefund(refund, merchant);
       if (resolved.kind === 'no_match') {
         await this.auditReview(refund, context, 'no_match', {});
         return this.result(refundId, hospitalId, 'no_match', {
@@ -147,11 +182,6 @@ export class RefundReconciliationService {
       });
     }
 
-    const payment = await this.prisma.payment.findUnique({
-      where: { id: refund.paymentId },
-      select: { invoiceId: true },
-    });
-
     const now = new Date();
     const applyResult = await this.prisma.$transaction(async (tx) =>
       applyReconciledRefundUpdate(
@@ -191,6 +221,7 @@ export class RefundReconciliationService {
 
   private async resolveProviderRefund(
     refund: Refund,
+    merchant: RazorpayMerchantContext,
   ): Promise<
     | { kind: 'ok'; entity: RefundEntity }
     | { kind: 'no_match' }
@@ -202,6 +233,7 @@ export class RefundReconciliationService {
         const entity = await this.providerReader.fetchRefund(
           refund.providerPaymentId!,
           refund.providerRefundId,
+          merchant,
         );
         return { kind: 'ok', entity };
       } catch (error) {
@@ -214,6 +246,7 @@ export class RefundReconciliationService {
 
     const listed = await this.providerReader.listRefundsForPayment(
       refund.providerPaymentId!,
+      merchant,
     );
     return this.pickRefundFromList(listed, refund);
   }

@@ -36,6 +36,7 @@ describe('PatientNotificationPreferenceService (PostgreSQL)', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     if (createdPreferenceIds.length > 0) {
@@ -55,6 +56,7 @@ describe('PatientNotificationPreferenceService (PostgreSQL)', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();
@@ -154,6 +156,7 @@ describe('NotificationPolicyService (PostgreSQL)', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     if (createdNotificationIds.length > 0) {
@@ -188,6 +191,7 @@ describe('NotificationPolicyService (PostgreSQL)', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

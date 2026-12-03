@@ -4,6 +4,7 @@ import { PATIENT_PRINCIPAL_TYPE } from '../portal/portal.types';
 export type StaffJwtPayload = {
   principalType?: string;
   sub: string;
+  sid?: string;
   hospitalId: string;
   branchId?: string | null;
   roleId?: string;

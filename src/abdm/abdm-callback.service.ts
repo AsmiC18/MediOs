@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import {
   AbhaLinkStatus,
   AbhaVerificationMethod,
@@ -29,6 +33,14 @@ export class AbdmCallbackService {
     body: unknown,
     context: GenerateTokenCallbackContext = {},
   ): Promise<{ status: string }> {
+    const runtimeMode =
+      this.environmentService.getRuntimeMode?.() ??
+      (this.environmentService.isMockMode() ? 'mock' : 'live');
+
+    if (runtimeMode === 'disabled') {
+      throw new ServiceUnavailableException('ABDM integration is disabled');
+    }
+
     const parsed = this.validationService.validateGenerateTokenCallback(body);
     const requestId = parsed.requestId;
 

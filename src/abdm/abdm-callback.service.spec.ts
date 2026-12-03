@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 
 import { AbhaLinkStatus } from '@prisma/client';
 
@@ -84,9 +84,13 @@ describe('AbdmCallbackService', () => {
 
   let service: AbdmCallbackService;
 
+  const runtime = { mode: 'live' as 'disabled' | 'mock' | 'live' };
+
 
 
   beforeEach(() => {
+
+    runtime.mode = 'live';
 
     auditService = { log: jest.fn().mockResolvedValue(undefined) };
 
@@ -124,7 +128,10 @@ describe('AbdmCallbackService', () => {
 
       new AbdmCallbackValidationService(),
 
-      { isMockMode: () => false } as unknown as AbdmEnvironmentService,
+      {
+        isMockMode: () => runtime.mode === 'mock',
+        getRuntimeMode: () => runtime.mode,
+      } as unknown as AbdmEnvironmentService,
 
       {
         encrypt: (value: string | null | undefined) => value ?? null,
@@ -384,6 +391,20 @@ describe('AbdmCallbackService', () => {
     const auditPayload = auditService.log.mock.calls[0][0];
 
     expect(JSON.stringify(auditPayload)).not.toContain('header.payload.signature');
+
+  });
+
+  it('does not update lastVerifiedAt when integration is disabled', async () => {
+
+    runtime.mode = 'disabled';
+
+    await expect(service.handleGenerateTokenCallback(validBody)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+
+    expect(prisma.patientAbhaLink.updateMany).not.toHaveBeenCalled();
+    expect(prisma.patient.update).not.toHaveBeenCalled();
+    expect(auditService.log).not.toHaveBeenCalled();
 
   });
 

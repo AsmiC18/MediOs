@@ -6,10 +6,11 @@ import { PaymentReconciliationService } from './payment-reconciliation.service';
 import { RefundReconciliationService } from './refund-reconciliation.service';
 import { RAZORPAY_RECONCILIATION_READER } from './razorpay-reconciliation.reader';
 import { RazorpayService } from './razorpay.service';
+import { RazorpayMerchantModule } from './razorpay-merchant.module';
 
 /** Payment/refund reconciliation services for workers (no HTTP billing controllers). */
 @Module({
-  imports: [CommonModule, AuditModule],
+  imports: [CommonModule, AuditModule, RazorpayMerchantModule],
   providers: [
     RazorpayService,
     InvoiceSplitPayerService,

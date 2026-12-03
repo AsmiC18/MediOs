@@ -36,16 +36,22 @@ describe('Payment checkout webhook reconciliation (integration)', () => {
     const audit = new AuditService(prisma as never);
     const splitPayer = createMockInvoiceSplitPayerService();
     const razorpayService = { createPaymentLink: jest.fn(), createRefund: jest.fn() };
+    const merchantResolver = {
+      resolveForNewPayment: jest.fn(),
+      resolveForPayment: jest.fn(),
+    };
     const refundsService = new RefundsService(
       prisma as never,
       audit,
       razorpayService as never,
+      merchantResolver as never,
       splitPayer,
     );
     paymentsService = new PaymentsService(
       prisma as never,
       audit,
       razorpayService as never,
+      merchantResolver as never,
       refundsService,
       splitPayer,
     );
@@ -112,6 +118,7 @@ describe('Payment checkout webhook reconciliation (integration)', () => {
   const itDb = (name: string, fn: () => Promise<void>) =>
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

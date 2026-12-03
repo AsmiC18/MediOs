@@ -175,6 +175,7 @@ describe('Staff attendance → consultation billing (integration)', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -200,6 +201,7 @@ describe('Staff attendance → consultation billing (integration)', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

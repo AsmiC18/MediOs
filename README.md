@@ -14,13 +14,15 @@ cd medios-backend
 docker compose up -d postgres
 npm install
 cp .env.example .env
+# Set a non-empty demo admin password (required for seed; do not commit real values):
+# SEED_ADMIN_PASSWORD=your-local-dev-password
 npx prisma generate
 npx prisma migrate deploy
 npm run prisma:seed
 npm run start:dev
 ```
 
-Demo login after seed: `admin@test.com` / `MediOS@12345` with hospital code `DEMO`.
+Demo staff login after seed: email `admin@test.com`, hospital code `DEMO`, and the password you configured in `SEED_ADMIN_PASSWORD`.
 
 PostgreSQL is published on host port **5433** so it does not collide with a local Postgres install on 5432.
 
@@ -45,8 +47,9 @@ One image runs both the API and the background worker (different commands). The 
 
    ```bash
    cp .env.docker.example .env.docker
-   # Edit .env.docker — JWT_SECRET (32+ chars), CORS_ORIGINS, ABDM_CALLBACK_SECRET,
-   # and integration keys if mock modes are false (required in NODE_ENV=production).
+   # Edit .env.docker — JWT_SECRET (32+ chars), CORS_ORIGINS, and Razorpay keys.
+   # ABDM stays disabled (ABDM_ENABLED=false). NHA credentials and
+   # ABDM_CALLBACK_SECRET are required only after ABDM_ENABLED=true.
    ```
 
 3. Build and start Postgres, API, and worker:
@@ -189,7 +192,7 @@ Staff **HTTP** routes for manual WhatsApp send/list and `/webhooks/whatsapp` are
 
 ### Seed
 
-`npm run prisma:seed` creates demo data and permissions. **Do not run seed blindly in production** unless you intend to create or update demo admin credentials.
+`npm run prisma:seed` creates demo data and permissions. **`SEED_ADMIN_PASSWORD` must be set to a non-empty value** in `.env` (see `.env.example`); the seed fails if it is missing or blank. **Do not run seed blindly in production** unless you intend to create or update demo admin credentials.
 
 ## Scripts
 
@@ -220,40 +223,43 @@ src/
 
 The `src/abdm/` module provides a local ABDM foundation with tenant isolation, RBAC, audit logging, and mock-first external adapters.
 
-### Mock mode (default)
+### Staged runtime
 
-`ABDM_MOCK_MODE=true` (or unset in sandbox) keeps all ABDM external calls local and deterministic. This is the safe default for development and tests.
+`ABDM_ENABLED` defaults to **false**. Real NHA gateway calls stay off until sandbox credentials exist and an operator sets `ABDM_ENABLED=true`. This codebase does not ship NHA credentials and does not claim live gateway verification.
 
-In production (`ABDM_ENV=production`), mock mode is **off by default** unless `ABDM_MOCK_MODE=true` is explicitly set.
+| Process | `ABDM_ENABLED` | `ABDM_MOCK_MODE` | Runtime |
+| --- | --- | --- | --- |
+| `NODE_ENV=production` | unset or `false` | `false` or unset | **disabled**. Startup does not require NHA credentials, callback secret, or callback JWT material. Outbound gateway calls return 503. Callbacks do not update `lastVerifiedAt`. HFR rows are not marked `REGISTERED`. |
+| `NODE_ENV=production` | any | `true` | **startup fails**. Mock mode is not allowed in production. |
+| `NODE_ENV=production` | `true` | `false` | **live**. Startup requires `ABDM_CALLBACK_SECRET`, client credentials for `ABDM_ENV`, and callback JWT verification material. |
+| development / test | unset | unset or `true` | **mock**. Same local adapters as before. `liveAbhaVerification` is still false. |
+| development / test | unset or `false` | `false` | **disabled**. No gateway calls. |
+| development / test | `true` | `false` | **live**, subject to the same credential checks at call time. |
 
-Production startup (`NODE_ENV=production`, `ABDM_MOCK_MODE=false`) requires:
+`GET /abdm/environment` reports `runtimeMode`, `integrationEnabled`, `mockMode`, and `liveAbhaVerification: false`.
 
-- `ABDM_CALLBACK_SECRET` (additional shared-secret ingress control; not a substitute for JWT verification)
-- `ABDM_CALLBACK_JWT_PUBLIC_KEY` and/or `ABDM_CALLBACK_JWT_USE_GATEWAY_CERTS=true` (RS256 verification of `Authorization: Bearer` gateway JWT on HIP callbacks)
-- Sandbox client credentials (`ABDM_SANDBOX_CLIENT_ID` / `ABDM_SANDBOX_CLIENT_SECRET`) when `ABDM_ENV` is not `production`
-- Production client credentials (`ABDM_PRODUCTION_CLIENT_ID` / `ABDM_PRODUCTION_CLIENT_SECRET`) when `ABDM_ENV=production`
+Mock ABHA verification only runs in mock mode. Live mode returns **503** because real ABHA verification is not implemented.
 
-The API **and worker** both run the same production configuration validation.
+**Consent Manager:** not implemented for real mode. With mock mode off, creating `REQUESTED` consents or PATCH transitions that imply an external CM grant/deny/revoke are rejected. Internal `DRAFT` records, list/read, and expiry jobs still work. This is not ABDM regulatory compliance.
 
-**Consent Manager:** not implemented for real mode. With `ABDM_MOCK_MODE=false`, creating `REQUESTED` consents or PATCH transitions that imply an external CM grant/deny/revoke are rejected. Internal `DRAFT` records, list/read, and expiry jobs still work. This is not full ABDM regulatory compliance.
+### Gateway features when live mode is explicitly enabled
 
-### Real integrations currently available
-
-| Feature | Real mode | Notes |
+| Feature | Live mode | Notes |
 | --- | --- | --- |
-| Gateway session auth | Yes | Requires sandbox/production client credentials |
-| ABHA link-token request | Yes | Requires credentials + configured HIP ID |
-| HFR registry search | Partial | Requires explicit `ABDM_HFR_SEARCH_URL` |
-| ABHA callback | Partial | JWT signature verification (real mode) + optional `ABDM_CALLBACK_SECRET` |
+| Gateway session auth | Call is attempted | Requires sandbox/production client credentials. Not verified against NHA. |
+| ABHA link-token request | Call is attempted | Requires credentials + configured HIP ID. Not verified against NHA. |
+| HFR registry search | Partial | Requires explicit `ABDM_HFR_SEARCH_URL`. Not verified against NHA. |
+| ABHA callback | Partial | JWT signature verification plus `ABDM_CALLBACK_SECRET`. |
+| ABHA verification | Not implemented | Returns 503. `liveAbhaVerification` stays false. |
 
 ### Deferred / not implemented
 
-- Full ABDM Consent Manager API (adapter returns 503 in real mode)
-- Real HPR registry sync (503 in real mode)
-- Real ABHA verify via gateway (400 in real mode)
+- Full ABDM Consent Manager API (adapter returns 503 outside mock mode)
+- Real HPR registry sync (503 outside mock mode)
+- Real ABHA verify via gateway (503 in live mode)
 - Production HFR/HPR registration workflows
 - Care contexts, FHIR, health record exchange
-- Official ABDM callback claim/schema hardening beyond configured RS256 + optional iss/aud (operator must align PEM/certs with live gateway)
+- Official ABDM callback claim/schema hardening beyond configured RS256 + optional iss/aud (operator must align PEM/certs with the live gateway after NHA approval)
 
 ### Permissions
 

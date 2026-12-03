@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { AbdmCallbackAuthenticationService } from './abdm-callback-authentication.service';
 import { AbdmCertificateService } from './abdm-certificate.service';
 import { AbdmEnvironmentService } from './abdm-environment.service';
@@ -13,12 +13,15 @@ describe('AbdmCallbackAuthenticationService', () => {
 
   function buildService(options: {
     mockMode: boolean;
+    runtimeMode?: 'disabled' | 'mock' | 'live';
     publicKey?: string | null;
     useGatewayCerts?: boolean;
     certificatePublicKey?: string;
   }) {
     const environmentService = {
       isMockMode: () => options.mockMode,
+      getRuntimeMode: () =>
+        options.runtimeMode ?? (options.mockMode ? 'mock' : 'live'),
       getCallbackJwtPublicKey: () => options.publicKey ?? null,
       useGatewayCertsForCallbackJwt: () => options.useGatewayCerts ?? false,
       getCallbackJwtAlgorithms: () => ['RS256'],
@@ -37,6 +40,14 @@ describe('AbdmCallbackAuthenticationService', () => {
       certificateService,
     );
   }
+
+  it('rejects callbacks while integration is disabled', async () => {
+    const service = buildService({ mockMode: false, runtimeMode: 'disabled' });
+
+    await expect(
+      service.assertCallbackAuthenticated({ authorization: undefined }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
 
   it('skips verification in mock mode', async () => {
     const service = buildService({ mockMode: true });

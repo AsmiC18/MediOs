@@ -73,6 +73,8 @@ export class AbdmCertificateService {
       return this.getMockPublicKey();
     }
 
+    this.environmentService.assertLiveOperationsAllowed?.();
+
     if (this.cachedPublicKey) {
       return this.cachedPublicKey;
     }

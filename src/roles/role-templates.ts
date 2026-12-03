@@ -95,7 +95,12 @@ export const DEFAULT_ROLE_TEMPLATES: RoleTemplateDefinition[] = [
   {
     name: 'DIAGNOSTICS_SUPERVISOR',
     description: 'Diagnostics department lead',
-    permissions: ['diagnostics:read', 'diagnostics:manage', 'audit:read'],
+    permissions: [
+      'diagnostics:read',
+      'diagnostics:manage',
+      'diagnostics:verify',
+      'audit:read',
+    ],
   },
   {
     name: 'BILLING_EXEC',
@@ -217,6 +222,7 @@ export const DEFAULT_ROLE_TEMPLATES: RoleTemplateDefinition[] = [
       'billing:manage',
       'hospitals:read',
       'hospitals:manage',
+      'hospitals:razorpay:manage',
       'branches:read',
       'branches:manage',
     ],

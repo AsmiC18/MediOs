@@ -27,13 +27,21 @@ export class WebhookRateLimitService {
     return Number.isFinite(configured) && configured > 0 ? configured : 60_000;
   }
 
-  private bucketKey(provider: WebhookRateLimitProvider, ip: string): string {
-    return `${provider}:${ip}`;
+  private bucketKey(
+    provider: WebhookRateLimitProvider,
+    ip: string,
+    routeToken?: string,
+  ): string {
+    const routePart = routeToken
+      ? routeToken.slice(0, 16)
+      : 'platform';
+    return `${provider}:${routePart}:${ip}`;
   }
 
   async recordIngress(
     provider: WebhookRateLimitProvider,
     ip: string,
+    routeToken?: string,
   ): Promise<void> {
     if (!this.isEnabled()) {
       return;
@@ -41,7 +49,7 @@ export class WebhookRateLimitService {
 
     await this.rateLimitStore.incrementAndEnforce(
       RATE_LIMIT_SCOPE_WEBHOOK,
-      this.bucketKey(provider, ip),
+      this.bucketKey(provider, ip, routeToken),
       this.getMaxAttempts(),
       this.getWindowMs(),
       BLOCKED_MESSAGE,

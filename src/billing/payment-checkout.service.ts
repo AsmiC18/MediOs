@@ -20,6 +20,7 @@ import { PrismaService } from '../common/prisma/prisma.service';
 import { InvoiceSplitPayerService } from './invoice-split-payer.service';
 import { RAZORPAY_CHECKOUT_ADAPTER } from './razorpay-checkout.adapter';
 import type { RazorpayCheckoutAdapter } from './razorpay-checkout.adapter';
+import { RazorpayMerchantResolver } from './razorpay-merchant.resolver';
 import { roundMoney } from './utils/money.util';
 
 type User = { sub: string; hospitalId: string; branchId?: string | null };
@@ -32,6 +33,7 @@ export class PaymentCheckoutService {
     private readonly invoiceSplitPayerService: InvoiceSplitPayerService,
     @Inject(RAZORPAY_CHECKOUT_ADAPTER)
     private readonly checkoutAdapter: RazorpayCheckoutAdapter,
+    private readonly razorpayMerchantResolver: RazorpayMerchantResolver,
   ) {}
 
   async createCheckoutIntent(
@@ -106,6 +108,10 @@ export class PaymentCheckoutService {
       throw new ServiceUnavailableException(order.reason);
     }
 
+    const merchant = await this.razorpayMerchantResolver.resolveForNewPayment(
+      user.hospitalId,
+    );
+
     const payment = await this.prisma.payment.create({
       data: {
         hospitalId: user.hospitalId,
@@ -117,6 +123,8 @@ export class PaymentCheckoutService {
         payerType: PaymentPayerType.PATIENT,
         provider: PaymentProvider.RAZORPAY,
         providerOrderId: order.providerOrderId,
+        merchantScope: merchant.scope,
+        razorpayKeyId: merchant.keyId,
       },
     });
 
@@ -126,6 +134,8 @@ export class PaymentCheckoutService {
         status: PaymentCheckoutIntentStatus.PENDING,
         providerOrderId: order.providerOrderId,
         paymentId: payment.id,
+        merchantScope: merchant.scope,
+        razorpayKeyId: merchant.keyId,
       },
     });
 

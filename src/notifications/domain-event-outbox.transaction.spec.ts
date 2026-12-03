@@ -26,6 +26,7 @@ describe('DomainEventOutbox transactional creation (PostgreSQL)', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     if (createdOutboxIds.length > 0) {
@@ -44,6 +45,7 @@ describe('DomainEventOutbox transactional creation (PostgreSQL)', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

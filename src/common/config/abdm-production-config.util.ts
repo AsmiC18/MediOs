@@ -6,7 +6,7 @@
 function requireNonEmptyEnv(name: string): void {
   const value = process.env[name]?.trim();
   if (!value) {
-    throw new Error(`${name} is required in production when ABDM_MOCK_MODE is not enabled.`);
+    throw new Error(`${name} is required in production when ABDM_ENABLED=true.`);
   }
 }
 
@@ -39,7 +39,7 @@ export function validateAbdmCallbackAuthenticationFromEnv(): void {
 
   if (!hasPublicKey && !useGatewayCerts) {
     throw new Error(
-      'ABDM_CALLBACK_JWT_PUBLIC_KEY or ABDM_CALLBACK_JWT_USE_GATEWAY_CERTS=true is required in production when ABDM_MOCK_MODE is not enabled.',
+      'ABDM_CALLBACK_JWT_PUBLIC_KEY or ABDM_CALLBACK_JWT_USE_GATEWAY_CERTS=true is required in production when ABDM_ENABLED=true.',
     );
   }
 }

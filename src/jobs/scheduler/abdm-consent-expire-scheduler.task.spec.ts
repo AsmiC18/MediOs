@@ -58,6 +58,7 @@ describe('AbdmConsentExpireSchedulerTask', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     await prisma.job.deleteMany({
@@ -72,6 +73,7 @@ describe('AbdmConsentExpireSchedulerTask', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

@@ -591,6 +591,7 @@ describe('JobSchedulerService (integration)', () => {
   afterAll(async () => {
     await realLeaderLock.resetSchedulerLeaderLockPoolForTests();
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     await prisma.job.deleteMany({

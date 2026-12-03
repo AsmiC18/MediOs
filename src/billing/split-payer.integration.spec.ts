@@ -64,16 +64,28 @@ describe('Split-payer billing integration', () => {
         paymentLinkUrl: 'https://example.com/pay',
       }),
     };
+    const merchantResolver = {
+      resolveForNewPayment: jest.fn().mockResolvedValue({
+        scope: 'PLATFORM',
+        hospitalId: null,
+        keyId: 'rzp_test',
+        keySecret: 'secret',
+        credentialId: null,
+      }),
+      resolveForPayment: jest.fn(),
+    };
     const refundsService = new RefundsService(
       prisma as never,
       audit,
       razorpayMock as never,
+      merchantResolver as never,
       splitPayer,
     );
     paymentsService = new PaymentsService(
       prisma as never,
       audit,
       razorpayMock as never,
+      merchantResolver as never,
       refundsService,
       splitPayer,
     );
@@ -170,6 +182,7 @@ describe('Split-payer billing integration', () => {
   const itDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

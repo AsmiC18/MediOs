@@ -1,11 +1,15 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Notification } from '@prisma/client';
+import { EmailDispatchRetryableError } from '../email-dispatch-retry.error';
 import { NotificationService } from '../notification.service';
+import { PatientEmailRecipientService } from '../patient-email-recipient.service';
+import { isPermanentResendUnavailable } from './resend-outcome.util';
 
 export type EmailDispatchResult =
   | { outcome: 'sent'; providerMessageId?: string }
   | { outcome: 'unavailable'; reason: string }
-  | { outcome: 'failed'; reason: string };
+  | { outcome: 'failed'; reason: string }
+  | { outcome: 'retryable'; reason: string };
 
 export interface EmailProviderAdapter {
   send(input: {
@@ -30,22 +34,6 @@ function extractNestedOutboxData(
     return data as Record<string, unknown>;
   }
   return null;
-}
-
-function readEmailTo(payload: Record<string, unknown> | null): string {
-  if (!payload) {
-    return '';
-  }
-  const top = payload.emailTo;
-  if (typeof top === 'string' && top.trim()) {
-    return top.trim();
-  }
-  const nested = extractNestedOutboxData(payload);
-  const fromData = nested?.emailTo;
-  if (typeof fromData === 'string' && fromData.trim()) {
-    return fromData.trim();
-  }
-  return '';
 }
 
 function readEmailSubjectField(
@@ -77,6 +65,9 @@ function readEmailBodyField(
   if (nested && typeof nested.emailBody === 'string') {
     return nested.emailBody;
   }
+  if (nested && typeof nested.text === 'string') {
+    return nested.text;
+  }
   return undefined;
 }
 
@@ -96,6 +87,7 @@ export class EmailNotificationAdapter {
 
   constructor(
     private readonly notificationService: NotificationService,
+    private readonly patientEmailRecipient: PatientEmailRecipientService,
     @Inject(EMAIL_PROVIDER_ADAPTER)
     private readonly emailProvider: EmailProviderAdapter,
   ) {}
@@ -105,7 +97,9 @@ export class EmailNotificationAdapter {
     context: { jobId: string; workerId: string },
   ): Promise<void> {
     const payload = notification.payload as Record<string, unknown> | null;
-    const to = readEmailTo(payload);
+    const to = await this.patientEmailRecipient.resolvePatientEmail(
+      notification,
+    );
     if (!to) {
       await this.notificationService.markFailed(
         notification.id,
@@ -138,7 +132,23 @@ export class EmailNotificationAdapter {
       return;
     }
 
-    if (result.outcome === 'unavailable') {
+    if (result.outcome === 'retryable') {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'email_notification_retryable',
+          reason: result.reason,
+          jobId: context.jobId,
+          notificationId: notification.id,
+          hospitalId: notification.hospitalId,
+        }),
+      );
+      throw new EmailDispatchRetryableError(result.reason);
+    }
+
+    if (
+      result.outcome === 'unavailable' &&
+      isPermanentResendUnavailable(result.reason)
+    ) {
       await this.notificationService.markFailed(
         notification.id,
         notification.hospitalId,
@@ -153,6 +163,10 @@ export class EmailNotificationAdapter {
         }),
       );
       return;
+    }
+
+    if (result.outcome === 'unavailable') {
+      throw new EmailDispatchRetryableError(result.reason);
     }
 
     await this.notificationService.markFailed(

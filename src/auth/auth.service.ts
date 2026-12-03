@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import { hashStaffPassword } from './staff-password.util';
 import { AuditService } from '../audit/audit.service';
 import { parseBooleanEnv, isProduction } from '../common/config/app-environment';
 import { PrismaService } from '../common/prisma/prisma.service';
@@ -85,9 +86,13 @@ export class AuthService {
     };
   }
 
-  private async signAccessToken(user: UserWithRole): Promise<string> {
+  private async signAccessToken(
+    user: UserWithRole,
+    sessionId: string,
+  ): Promise<string> {
     const payload = {
       sub: user.id,
+      sid: sessionId,
       hospitalId: user.hospitalId,
       branchId: user.branchId,
       roleId: user.roleId,
@@ -98,10 +103,11 @@ export class AuthService {
 
   private async buildAuthResponse(
     user: UserWithRole,
+    sessionId: string,
     refreshToken: string,
     refreshExpiresAt: Date,
   ) {
-    const accessToken = await this.signAccessToken(user);
+    const accessToken = await this.signAccessToken(user, sessionId);
     return {
       accessToken,
       refreshToken,
@@ -148,7 +154,7 @@ export class AuthService {
       }
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, 12);
+    const passwordHash = await hashStaffPassword(dto.password);
 
     const user = await this.prisma.user.create({
       data: {
@@ -241,6 +247,7 @@ export class AuthService {
     const session = await this.authSessionService.createSessionForUser(user!);
     const response = await this.buildAuthResponse(
       user!,
+      session.sessionId,
       session.refreshToken,
       session.refreshExpiresAt,
     );
@@ -269,6 +276,7 @@ export class AuthService {
 
       const response = await this.buildAuthResponse(
         rotated.user,
+        rotated.sessionId,
         rotated.refreshToken,
         rotated.refreshExpiresAt,
       );

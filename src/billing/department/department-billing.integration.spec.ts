@@ -11,7 +11,9 @@ import { JobService } from '../../jobs/job.service';
 import { JOB_TYPES } from '../../jobs/job-types.constants';
 import { DomainEventOutboxService } from '../../notifications/domain-event-outbox.service';
 import { IpdAdmissionService } from '../../ipd/ipd-admission.service';
+import { DIAGNOSTICS_VERIFY_PERMISSION } from '../../diagnostics/diagnostics.permissions';
 import { DiagnosticsService } from '../../diagnostics/diagnostics.service';
+import { failIfDatabaseUnavailable } from '../../test-support/database-integration-test.util';
 import { DepartmentBillingEnqueueService } from './department-billing-enqueue.service';
 import { DepartmentBillingJobHandler } from './department-billing.job-handler';
 import { DepartmentBillingProcessService } from './department-billing-process.service';
@@ -32,6 +34,7 @@ describe('Department billing (integration)', () => {
   let hospitalId: string;
   let branchId: string;
   let userId: string;
+  let verifierId: string;
   let patientId: string;
   let billingHandler: DepartmentBillingJobHandler;
 
@@ -101,6 +104,36 @@ describe('Department billing (integration)', () => {
     });
     userId = admin.id;
 
+    const verifyPermission = await prisma.permission.upsert({
+      where: { name: DIAGNOSTICS_VERIFY_PERMISSION },
+      update: {},
+      create: {
+        name: DIAGNOSTICS_VERIFY_PERMISSION,
+        description: 'Verify diagnostic results entered by another user',
+      },
+    });
+    await prisma.rolePermission.upsert({
+      where: {
+        roleId_permissionId: {
+          roleId: role.id,
+          permissionId: verifyPermission.id,
+        },
+      },
+      update: {},
+      create: { roleId: role.id, permissionId: verifyPermission.id },
+    });
+    const verifier = await prisma.user.create({
+      data: {
+        hospitalId,
+        branchId,
+        roleId: role.id,
+        name: 'Verifier',
+        email: `dbill-verify-${runId}@example.com`,
+        passwordHash: 'hash',
+      },
+    });
+    verifierId = verifier.id;
+
     const patient = await prisma.patient.create({
       data: {
         hospitalId,
@@ -121,6 +154,7 @@ describe('Department billing (integration)', () => {
 
   it('creates idempotent IPD discharge invoice line', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -206,6 +240,7 @@ describe('Department billing (integration)', () => {
 
   it('bills diagnostic order items with configured unit prices only', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -261,6 +296,10 @@ describe('Department billing (integration)', () => {
     await diagnosticsService.enterResult(user(), item.id, {
       resultValue: '12',
     });
+    await diagnosticsService.verifyResult(
+      { sub: verifierId, hospitalId, branchId: null },
+      item.id,
+    );
 
     await diagnosticsService.completeOrder(user(), order.id);
 
@@ -286,6 +325,7 @@ describe('Department billing (integration)', () => {
 
   it('attendance billing then OPD completion billing yields one consultation line', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -372,6 +412,7 @@ describe('Department billing (integration)', () => {
 
   it('dedupes OPD consultation billing with staff attendance source key', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 

@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { AbdmRegistrationStatus } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../common/prisma/prisma.service';
+import { AbdmEnvironmentService } from './abdm-environment.service';
 import { UpdateAbdmConfigDto } from './dto/update-abdm-config.dto';
 
 type AuthenticatedUser = {
@@ -15,6 +16,7 @@ export class AbdmConfigService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly environmentService: AbdmEnvironmentService,
   ) {}
 
   async getConfig(user: AuthenticatedUser) {
@@ -49,6 +51,15 @@ export class AbdmConfigService {
   }
 
   async updateConfig(user: AuthenticatedUser, dto: UpdateAbdmConfigDto) {
+    if (
+      dto.hfrStatus === AbdmRegistrationStatus.REGISTERED &&
+      this.environmentService.getRuntimeMode() === 'disabled'
+    ) {
+      throw new ServiceUnavailableException(
+        'ABDM integration is disabled; HFR facilities cannot be marked registered',
+      );
+    }
+
     const now = new Date();
     const shouldSetRegisteredAt =
       dto.hfrStatus === AbdmRegistrationStatus.REGISTERED ||

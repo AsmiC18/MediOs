@@ -1,6 +1,9 @@
 import { Prisma } from '@prisma/client';
-import { NOTIFICATION_CHANNEL_WHATSAPP } from '../notifications/notification.constants';
 import { DomainEventEnvelope } from '../notifications/domain-event.types';
+import {
+  PATIENT_EMAIL_SUBJECT,
+  buildPatientEmailEventSnapshot,
+} from '../notifications/patient-email-event-payload.util';
 import { PATIENT_WINBACK_REQUESTED_CATEGORY } from '../notifications/notification-policy.constants';
 
 export function patientWinbackOutboxIdempotencyKey(
@@ -33,8 +36,10 @@ export function buildPatientWinbackRequestedDomainEvent(input: {
       patientId: input.patientId,
       hospitalId: input.hospitalId,
       branchId: input.branchId,
-      channel: NOTIFICATION_CHANNEL_WHATSAPP,
-      text,
+      ...buildPatientEmailEventSnapshot({
+        emailSubject: PATIENT_EMAIL_SUBJECT.winback,
+        text,
+      }),
     } as unknown as Prisma.InputJsonValue,
   };
 }

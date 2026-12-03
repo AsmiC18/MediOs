@@ -4,7 +4,7 @@ import {
   validateAbdmCallbackAuthenticationFromEnv,
   validateAbdmRealModeCredentialsFromEnv,
 } from './abdm-production-config.util';
-import { isMockModeEnabled, isProduction } from './app-environment';
+import { isMockModeEnabled, isProduction, parseBooleanEnv } from './app-environment';
 import { isWeakJwtSecret } from './jwt.config';
 import { parseCorsOrigins } from './cors.config';
 
@@ -29,6 +29,8 @@ export function validateProductionConfig(): void {
     return;
   }
 
+  requireNonEmpty('DATABASE_URL');
+
   const jwtSecret = requireNonEmpty('JWT_SECRET');
   if (isWeakJwtSecret(jwtSecret)) {
     throw new Error('JWT_SECRET is too weak for production.');
@@ -40,11 +42,14 @@ export function validateProductionConfig(): void {
 
   validateFieldEncryptionProductionConfig();
 
-  requireNonEmpty('ABDM_CALLBACK_SECRET');
-
   assertMockDisabled('ABDM', 'ABDM_MOCK_MODE');
-  validateAbdmRealModeCredentialsFromEnv();
-  validateAbdmCallbackAuthenticationFromEnv();
+
+  if (parseBooleanEnv(process.env.ABDM_ENABLED, false)) {
+    requireNonEmpty('ABDM_CALLBACK_SECRET');
+    validateAbdmRealModeCredentialsFromEnv();
+    validateAbdmCallbackAuthenticationFromEnv();
+  }
+
   assertMockDisabled('Razorpay', 'RAZORPAY_MOCK_MODE');
 
   if (!isMockModeEnabled('RAZORPAY_MOCK_MODE')) {

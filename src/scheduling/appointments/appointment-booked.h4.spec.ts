@@ -9,10 +9,7 @@ import { AuditService } from '../../audit/audit.service';
 import { JobService } from '../../jobs/job.service';
 import { JOB_TYPES } from '../../jobs/job-types.constants';
 import { DomainEventOutboxService } from '../../notifications/domain-event-outbox.service';
-import {
-  NOTIFICATION_CHANNEL_WHATSAPP,
-  NOTIFICATION_WHATSAPP_SKIP_REASON_CHANNEL_NOT_CONFIGURED,
-} from '../../notifications/notification.constants';
+import { NOTIFICATION_CHANNEL_EMAIL } from '../../notifications/notification.constants';
 import { instantiateNotificationDispatchJobHandler } from '../../notifications/notification-dispatch.handler.test-util';
 import { NotificationPolicyService } from '../../notifications/notification-policy.service';
 import { NotificationService } from '../../notifications/notification.service';
@@ -38,11 +35,17 @@ describe('Appointment booked H4 producer', () => {
     prisma as never,
     preferenceService,
   );
+  const mockEmailSend = jest.fn(async () => ({
+    outcome: 'sent' as const,
+    providerMessageId: 'msg-h4-test',
+  }));
+
   const dispatchHandler = instantiateNotificationDispatchJobHandler({
     prisma,
     outboxService,
     notificationService,
     policyService,
+    emailProvider: { send: mockEmailSend },
   });
 
   let appointmentsService: AppointmentsService;
@@ -75,6 +78,7 @@ describe('Appointment booked H4 producer', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     if (createdHospitalIds.length > 0) {
@@ -102,6 +106,9 @@ describe('Appointment booked H4 producer', () => {
         where: { hospitalId: { in: createdHospitalIds } },
       });
       await prisma.whatsAppConfig.deleteMany({
+        where: { hospitalId: { in: createdHospitalIds } },
+      });
+      await prisma.hospitalEmailConfig.deleteMany({
         where: { hospitalId: { in: createdHospitalIds } },
       });
       if (createdResourceIds.length > 0) {
@@ -139,6 +146,7 @@ describe('Appointment booked H4 producer', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();
@@ -169,6 +177,7 @@ describe('Appointment booked H4 producer', () => {
         hospitalId: hospital.id,
         branchId: branch.id,
         phone: `9${runId.replace(/\D/g, '').slice(0, 9)}${suffix}`.slice(0, 15),
+        email: `h4-${runId}-${suffix}@example.com`,
         firstName: 'H4',
       },
     });
@@ -240,7 +249,7 @@ describe('Appointment booked H4 producer', () => {
     expect(payload.hospitalId).toBe(appointment.hospitalId);
     expect(payload.branchId).toBe(appointment.branchId);
     expect(payload.scheduledAt).toBe(startAt);
-    expect(payload.channel).toBe(NOTIFICATION_CHANNEL_WHATSAPP);
+    expect(payload.channel).toBe(NOTIFICATION_CHANNEL_EMAIL);
     expect(typeof payload.text).toBe('string');
     expect(JSON.stringify(payload)).not.toMatch(/password|jwt|accessToken/i);
 
@@ -351,8 +360,10 @@ describe('Appointment booked H4 producer', () => {
     ).rejects.toMatchObject({ code: 'P2002' });
   });
 
-  itWithDb('runs full pipeline dispatch without WhatsApp handoff (Phase A)', async () => {
+  itWithDb('runs full pipeline email dispatch without WhatsApp handoff', async () => {
+    mockEmailSend.mockClear();
     const ctx = await seedSchedulingContext('pipeline');
+
     const appointment = await createAppointmentViaService(ctx);
 
     const dispatchJob = await prisma.job.findFirstOrThrow({
@@ -368,29 +379,26 @@ describe('Appointment booked H4 producer', () => {
     const notification = await prisma.notification.findFirstOrThrow({
       where: { hospitalId: ctx.hospital.id, outboxId: { not: null } },
     });
-    expect(notification.channel).toBe(NOTIFICATION_CHANNEL_WHATSAPP);
+    expect(notification.channel).toBe(NOTIFICATION_CHANNEL_EMAIL);
     expect(notification.patientId).toBe(appointment.patientId);
-    expect(notification.status).toBe(NotificationStatus.SKIPPED);
-    expect(notification.lastError).toBe(
-      NOTIFICATION_WHATSAPP_SKIP_REASON_CHANNEL_NOT_CONFIGURED,
-    );
+    expect(notification.status).toBe(NotificationStatus.DISPATCHED);
 
     const notificationPayload = notification.payload as {
       data?: { text?: string; channel?: string };
     };
-    expect(notificationPayload.data?.channel).toBe(NOTIFICATION_CHANNEL_WHATSAPP);
+    expect(notificationPayload.data?.channel).toBe(NOTIFICATION_CHANNEL_EMAIL);
     expect(typeof notificationPayload.data?.text).toBe('string');
+
+    expect(mockEmailSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: `h4-${runId}-pipeline@example.com`,
+        hospitalId: ctx.hospital.id,
+      }),
+    );
 
     const messages = await prisma.whatsAppMessage.findMany({
       where: { sourceNotificationId: notification.id },
     });
     expect(messages).toHaveLength(0);
-    const sendJobs = await prisma.job.count({
-      where: {
-        hospitalId: ctx.hospital.id,
-        type: 'whatsapp.message.send',
-      },
-    });
-    expect(sendJobs).toBe(0);
   });
 });

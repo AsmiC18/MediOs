@@ -4,13 +4,18 @@ import {
   IsArray,
   IsOptional,
   IsUUID,
+  Validate,
   ValidateNested,
 } from 'class-validator';
-import { DispensingItemDto } from './create-dispensing.dto';
+import {
+  DispensingItemDto,
+  UniqueDispensingPrescriptionItemsConstraint,
+} from './create-dispensing.dto';
 
 export class FulfillPrescriptionWorkItemDto {
   @IsArray()
   @ArrayMinSize(1)
+  @Validate(UniqueDispensingPrescriptionItemsConstraint)
   @ValidateNested({ each: true })
   @Type(() => DispensingItemDto)
   items!: DispensingItemDto[];

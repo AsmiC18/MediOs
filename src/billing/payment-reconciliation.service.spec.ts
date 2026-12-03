@@ -97,6 +97,15 @@ describe('PaymentReconciliationService', () => {
         auditService as never,
         reader as never,
         createMockInvoiceSplitPayerService({ syncMarksPaid: true }),
+        {
+          resolveForPayment: jest.fn().mockResolvedValue({
+            scope: 'PLATFORM',
+            hospitalId: null,
+            keyId: 'rzp_test',
+            keySecret: 'secret',
+            credentialId: null,
+          }),
+        } as never,
       );
     });
 
@@ -513,6 +522,7 @@ describe('PaymentReconciliationService', () => {
 
     afterAll(async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await prisma.payment.deleteMany({ where: { hospitalId: testHospitalId } });
@@ -525,6 +535,7 @@ describe('PaymentReconciliationService', () => {
 
     beforeEach(() => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       reader = {
@@ -539,12 +550,22 @@ describe('PaymentReconciliationService', () => {
         new AuditService(prisma as never),
         reader,
         createMockInvoiceSplitPayerService({ syncMarksPaid: true }),
+        {
+          resolveForPayment: jest.fn().mockResolvedValue({
+            scope: 'PLATFORM',
+            hospitalId: null,
+            keyId: 'rzp_test',
+            keySecret: 'secret',
+            credentialId: null,
+          }),
+        } as never,
       );
     });
 
     const itWithDb = (name: string, fn: () => Promise<void>) => {
       it(name, async () => {
         if (!dbAvailable) {
+          failIfDatabaseUnavailable(dbAvailable);
           return;
         }
         await fn();

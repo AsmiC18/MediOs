@@ -5,6 +5,7 @@ export type NotificationPolicyKind = 'transactional' | 'reminder' | 'unknown';
 export type NotificationPolicyMetadata = {
   kind: NotificationPolicyKind;
   requiresPatientWhatsAppPreference: boolean;
+  requiresPatientEmailPreference: boolean;
   requiresAppointmentValidation: boolean;
 };
 

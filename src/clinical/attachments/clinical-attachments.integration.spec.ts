@@ -273,6 +273,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('uploads successfully and persists metadata with checksum', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -307,6 +308,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('downloads with correct content type and filename', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -330,6 +332,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('lists attachments and excludes soft-deleted rows', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -359,6 +362,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('soft-deletes and blocks future download', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -378,6 +382,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('denies branch-scoped user upload on another branch encounter', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -393,6 +398,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('denies branch-scoped user download for other branch attachment', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -410,6 +416,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('returns not found for wrong hospital access without streaming blob', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -432,6 +439,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('returns not found for nonexistent attachment', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -445,6 +453,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('rejects empty files', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -460,6 +469,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('rejects oversized files', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -478,6 +488,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('sanitizes unsafe filenames', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -494,6 +505,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('does not create DB row when storage put fails', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -531,6 +543,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('compensates storage when DB create fails', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -570,6 +583,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('writes upload, download, and delete audit events', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -614,6 +628,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('audits access denied without leaking blob content', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -640,6 +655,7 @@ describe('Clinical attachments (integration)', () => {
 
   it('existing clinical prescription flow still works', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 

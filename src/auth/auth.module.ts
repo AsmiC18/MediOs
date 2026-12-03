@@ -96,6 +96,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 
   exports: [
     AuthService,
+    AuthSessionService,
     PermissionsGuard,
     JwtModule,
     RefreshRateLimitService,

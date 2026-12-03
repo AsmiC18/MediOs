@@ -1,6 +1,10 @@
 import { Prisma } from '@prisma/client';
-import { NOTIFICATION_CHANNEL_WHATSAPP } from '../../notifications/notification.constants';
 import { DomainEventEnvelope } from '../../notifications/domain-event.types';
+import {
+  PATIENT_EMAIL_SUBJECT,
+  buildPatientEmailEventSnapshot,
+  type PatientEmailEventSnapshot,
+} from '../../notifications/patient-email-event-payload.util';
 import { APPOINTMENT_ENTITY_TYPE } from './appointment-booked-event.util';
 import {
   APPOINTMENT_REMINDER_48H_EVENT_TYPE,
@@ -8,14 +12,12 @@ import {
   AppointmentReminderOffsetHours,
 } from './appointment-reminder-policy.util';
 
-export type AppointmentReminderEventSnapshot = {
+export type AppointmentReminderEventSnapshot = PatientEmailEventSnapshot & {
   appointmentId: string;
   patientId: string;
   hospitalId: string;
   branchId: string | null;
   scheduledAt: string;
-  channel: typeof NOTIFICATION_CHANNEL_WHATSAPP;
-  text: string;
 };
 
 export type AppointmentForReminderEvent = {
@@ -63,14 +65,17 @@ export function buildAppointmentReminderEventPayload(
   appointment: AppointmentForReminderEvent,
   offsetHours: AppointmentReminderOffsetHours,
 ): AppointmentReminderEventSnapshot {
+  const text = buildAppointmentReminderText(offsetHours, appointment.startAt);
   return {
     appointmentId: appointment.id,
     patientId: appointment.patientId,
     hospitalId: appointment.hospitalId,
     branchId: appointment.branchId,
     scheduledAt: appointment.startAt.toISOString(),
-    channel: NOTIFICATION_CHANNEL_WHATSAPP,
-    text: buildAppointmentReminderText(offsetHours, appointment.startAt),
+    ...buildPatientEmailEventSnapshot({
+      emailSubject: PATIENT_EMAIL_SUBJECT.appointmentReminder,
+      text,
+    }),
   };
 }
 

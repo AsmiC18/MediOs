@@ -113,6 +113,7 @@ describe('A3 insurance flow (integration)', () => {
 
   it('runs policy → empanelment → package → preauth → invoice → claim → approve → co-pay → payment amount', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 

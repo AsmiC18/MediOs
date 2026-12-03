@@ -28,6 +28,9 @@ describe('PaymentCheckoutService', () => {
       { log: jest.fn() } as never,
       invoiceSplitPayerService as never,
       { createOrder: jest.fn() } as never,
+      {
+        resolveForNewPayment: jest.fn(),
+      } as never,
     );
 
     await expect(

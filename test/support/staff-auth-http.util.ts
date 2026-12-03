@@ -3,6 +3,7 @@ import { resolveJwtSecret } from '../../src/common/config/jwt.config';
 
 export type StaffHttpAuthUser = {
   sub: string;
+  sid: string;
   hospitalId: string;
   branchId?: string | null;
   roleId: string;

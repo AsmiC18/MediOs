@@ -57,6 +57,7 @@ function assertNoSensitiveFields(value: unknown): void {
   }
 }
 
+import { failIfDatabaseUnavailable } from '../../test-support/database-integration-test.util';
 describe('Patient portal billing integration', () => {
   const prisma = new PrismaClient();
   let dbAvailable = false;
@@ -118,16 +119,28 @@ describe('Patient portal billing integration', () => {
       }),
     };
     const splitPayer = new InvoiceSplitPayerService(prisma as never, audit);
+    const merchantResolver = {
+      resolveForNewPayment: jest.fn().mockResolvedValue({
+        scope: 'PLATFORM',
+        hospitalId: null,
+        keyId: process.env.RAZORPAY_KEY_ID ?? 'rzp_test',
+        keySecret: process.env.RAZORPAY_KEY_SECRET ?? 'secret',
+        credentialId: null,
+      }),
+      resolveForPayment: jest.fn(),
+    };
     const refundsService = new RefundsService(
       prisma as never,
       audit,
       razorpayMock as unknown as RazorpayService,
+      merchantResolver as never,
       splitPayer,
     );
     paymentsService = new PaymentsService(
       prisma as never,
       audit,
       razorpayMock as unknown as RazorpayService,
+      merchantResolver as never,
       refundsService,
       splitPayer,
     );
@@ -327,6 +340,7 @@ describe('Patient portal billing integration', () => {
       name,
       async () => {
         if (!dbAvailable) {
+          failIfDatabaseUnavailable(dbAvailable);
           return;
         }
         await fn();

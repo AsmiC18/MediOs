@@ -1075,7 +1075,24 @@ async function main() {
     process.env.ABDM_ENV = 'production';
     delete process.env.ABDM_MOCK_MODE;
     const prodEnv = new AbdmEnvironmentService();
-    const defaultsToReal = prodEnv.isMockMode() === false;
+    const abdmEnvNotMock = prodEnv.isMockMode() === false;
+    const savedNodeEnv = process.env.NODE_ENV;
+    const savedEnabled = process.env.ABDM_ENABLED;
+    process.env.NODE_ENV = 'production';
+    delete process.env.ABDM_ENABLED;
+    const productionDisabled = new AbdmEnvironmentService();
+    const stagedOff =
+      productionDisabled.getRuntimeMode() === 'disabled' &&
+      productionDisabled.isMockMode() === false &&
+      productionDisabled.getEnvironmentInfo().liveAbhaVerification === false &&
+      productionDisabled.getEnvironmentInfo().integrationEnabled === false;
+    process.env.NODE_ENV = savedNodeEnv;
+    if (savedEnabled !== undefined) {
+      process.env.ABDM_ENABLED = savedEnabled;
+    } else {
+      delete process.env.ABDM_ENABLED;
+    }
+    const defaultsToReal = abdmEnvNotMock && stagedOff;
     process.env.ABDM_ENV = savedEnv;
     if (savedMock !== undefined) {
       process.env.ABDM_MOCK_MODE = savedMock;
@@ -1085,9 +1102,9 @@ async function main() {
     return defaultsToReal;
   })();
   if (productionMockGuard) {
-    pass('70 production defaults to real mode when ABDM_MOCK_MODE unset');
+    pass('70 production with ABDM_ENABLED unset is disabled, not live');
   } else {
-    fail('70 production defaults to real mode when ABDM_MOCK_MODE unset');
+    fail('70 production with ABDM_ENABLED unset is disabled, not live');
   }
 
   try {

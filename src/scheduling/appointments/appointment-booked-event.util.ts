@@ -1,19 +1,21 @@
 import { Prisma } from '@prisma/client';
-import { NOTIFICATION_CHANNEL_WHATSAPP } from '../../notifications/notification.constants';
 import { DomainEventEnvelope } from '../../notifications/domain-event.types';
+import {
+  PATIENT_EMAIL_SUBJECT,
+  buildPatientEmailEventSnapshot,
+  type PatientEmailEventSnapshot,
+} from '../../notifications/patient-email-event-payload.util';
 
 export const APPOINTMENT_BOOKED_EVENT_TYPE = 'appointment.booked';
 
 export const APPOINTMENT_ENTITY_TYPE = 'Appointment';
 
-export type AppointmentBookedEventSnapshot = {
+export type AppointmentBookedEventSnapshot = PatientEmailEventSnapshot & {
   appointmentId: string;
   patientId: string;
   hospitalId: string;
   branchId: string | null;
   scheduledAt: string;
-  channel: typeof NOTIFICATION_CHANNEL_WHATSAPP;
-  text: string;
 };
 
 export type AppointmentForBookedEvent = {
@@ -35,14 +37,17 @@ function buildAppointmentBookedText(scheduledAt: Date): string {
 export function buildAppointmentBookedEventPayload(
   appointment: AppointmentForBookedEvent,
 ): AppointmentBookedEventSnapshot {
+  const text = buildAppointmentBookedText(appointment.startAt);
   return {
     appointmentId: appointment.id,
     patientId: appointment.patientId,
     hospitalId: appointment.hospitalId,
     branchId: appointment.branchId,
     scheduledAt: appointment.startAt.toISOString(),
-    channel: NOTIFICATION_CHANNEL_WHATSAPP,
-    text: buildAppointmentBookedText(appointment.startAt),
+    ...buildPatientEmailEventSnapshot({
+      emailSubject: PATIENT_EMAIL_SUBJECT.appointmentBooked,
+      text,
+    }),
   };
 }
 

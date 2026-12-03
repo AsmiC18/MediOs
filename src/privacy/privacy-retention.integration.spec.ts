@@ -31,6 +31,7 @@ describe('PrivacyRetentionService (PostgreSQL integration)', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     if (createdWhatsAppMessageIds.length > 0) {
@@ -63,6 +64,7 @@ describe('PrivacyRetentionService (PostgreSQL integration)', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

@@ -7,6 +7,7 @@ import {
   RazorpayReadError,
 } from './razorpay.errors';
 import { roundMoney, toDecimal } from './utils/money.util';
+import type { RazorpayMerchantContext } from './razorpay-merchant.types';
 
 export type CreatePaymentLinkInput = {
   paymentId: string;
@@ -67,7 +68,14 @@ export class RazorpayService {
     return Number.isFinite(configured) && configured > 0 ? configured : 30_000;
   }
 
-  private createClient(): Razorpay {
+  private createClient(merchant?: RazorpayMerchantContext): Razorpay {
+    if (merchant) {
+      return new Razorpay({
+        key_id: merchant.keyId,
+        key_secret: merchant.keySecret,
+      });
+    }
+
     const keyId = process.env.RAZORPAY_KEY_ID;
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
 
@@ -79,6 +87,13 @@ export class RazorpayService {
       key_id: keyId,
       key_secret: keySecret,
     });
+  }
+
+  private mockIdPrefix(merchant?: RazorpayMerchantContext): string {
+    const keyPart = (merchant?.keyId ?? 'platform')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .slice(0, 12);
+    return keyPart || 'platform';
   }
 
   private async withTimeout<T>(operation: Promise<T>): Promise<T> {
@@ -121,6 +136,7 @@ export class RazorpayService {
 
   async createPaymentLink(
     input: CreatePaymentLinkInput,
+    merchant?: RazorpayMerchantContext,
   ): Promise<CreatePaymentLinkResult> {
     if (process.env.RAZORPAY_MOCK_MODE === 'true') {
       if (input.mockFail === 'permanent') {
@@ -130,8 +146,10 @@ export class RazorpayService {
         throw new RazorpayError('ambiguous', 'Mock Razorpay payment link uncertain failure');
       }
 
+      const prefix = this.mockIdPrefix(merchant);
+      const paymentPart = input.paymentId.replace(/-/g, '').slice(0, 14);
       return {
-        providerPaymentLinkId: `plink_mock_${input.paymentId.replace(/-/g, '').slice(0, 14)}`,
+        providerPaymentLinkId: `plink_mock_${prefix}_${paymentPart}`,
         paymentLinkUrl: `https://rzp.io/i/mock-${input.paymentId.slice(0, 8)}`,
       };
     }
@@ -143,7 +161,7 @@ export class RazorpayService {
       throw new BadRequestException('Invoice amount must be greater than zero');
     }
 
-    const client = this.createClient();
+    const client = this.createClient(merchant);
 
     try {
       const paymentLink = await this.withTimeout(
@@ -187,7 +205,10 @@ export class RazorpayService {
     }
   }
 
-  async createRefund(input: CreateRefundInput): Promise<CreateRefundResult> {
+  async createRefund(
+    input: CreateRefundInput,
+    merchant?: RazorpayMerchantContext,
+  ): Promise<CreateRefundResult> {
     if (process.env.RAZORPAY_MOCK_MODE === 'true') {
       if (input.mockFail === 'permanent' || input.reason === 'MOCK_REFUND_FAIL') {
         throw new RazorpayError('permanent', 'Mock Razorpay refund rejection');
@@ -196,8 +217,9 @@ export class RazorpayService {
         throw new RazorpayError('ambiguous', 'Mock Razorpay refund uncertain failure');
       }
 
+      const prefix = this.mockIdPrefix(merchant);
       return {
-        providerRefundId: `rfnd_mock_${input.refundId.replace(/-/g, '').slice(0, 14)}`,
+        providerRefundId: `rfnd_mock_${prefix}_${input.refundId.replace(/-/g, '').slice(0, 14)}`,
       };
     }
 
@@ -208,7 +230,7 @@ export class RazorpayService {
       throw new BadRequestException('Refund amount must be greater than zero');
     }
 
-    const client = this.createClient();
+    const client = this.createClient(merchant);
 
     try {
       const refund = await this.withTimeout(
@@ -243,7 +265,10 @@ export class RazorpayService {
     }
   }
 
-  async fetchPaymentLink(paymentLinkId: string): Promise<PaymentLinkEntity> {
+  async fetchPaymentLink(
+    paymentLinkId: string,
+    merchant?: RazorpayMerchantContext,
+  ): Promise<PaymentLinkEntity> {
     if (process.env.RAZORPAY_MOCK_MODE === 'true') {
       return {
         id: paymentLinkId,
@@ -251,7 +276,7 @@ export class RazorpayService {
       };
     }
 
-    const client = this.createClient();
+    const client = this.createClient(merchant);
     try {
       return await this.withReadTimeout(
         client.paymentLink.fetch(paymentLinkId) as Promise<PaymentLinkEntity>,
@@ -264,12 +289,15 @@ export class RazorpayService {
     }
   }
 
-  async fetchPayment(paymentId: string): Promise<PaymentEntity> {
+  async fetchPayment(
+    paymentId: string,
+    merchant?: RazorpayMerchantContext,
+  ): Promise<PaymentEntity> {
     if (process.env.RAZORPAY_MOCK_MODE === 'true') {
       return { id: paymentId, status: 'captured', captured: true };
     }
 
-    const client = this.createClient();
+    const client = this.createClient(merchant);
     try {
       return await this.withReadTimeout(
         client.payments.fetch(paymentId) as Promise<PaymentEntity>,
@@ -285,6 +313,7 @@ export class RazorpayService {
   async fetchRefund(
     providerPaymentId: string,
     providerRefundId: string,
+    merchant?: RazorpayMerchantContext,
   ): Promise<RefundEntity> {
     if (process.env.RAZORPAY_MOCK_MODE === 'true') {
       return {
@@ -294,7 +323,7 @@ export class RazorpayService {
       };
     }
 
-    const client = this.createClient();
+    const client = this.createClient(merchant);
     try {
       return await this.withReadTimeout(
         client.payments.fetchRefund(
@@ -312,12 +341,13 @@ export class RazorpayService {
 
   async listPaymentLinksByReferenceId(
     referenceId: string,
+    merchant?: RazorpayMerchantContext,
   ): Promise<PaymentLinkEntity[]> {
     if (process.env.RAZORPAY_MOCK_MODE === 'true') {
       return [];
     }
 
-    const client = this.createClient();
+    const client = this.createClient(merchant);
     try {
       const response = await this.withReadTimeout(
         (
@@ -339,12 +369,15 @@ export class RazorpayService {
     }
   }
 
-  async listRefundsForPayment(providerPaymentId: string): Promise<RefundEntity[]> {
+  async listRefundsForPayment(
+    providerPaymentId: string,
+    merchant?: RazorpayMerchantContext,
+  ): Promise<RefundEntity[]> {
     if (process.env.RAZORPAY_MOCK_MODE === 'true') {
       return [];
     }
 
-    const client = this.createClient();
+    const client = this.createClient(merchant);
     try {
       const paymentsClient = client.payments as unknown as {
         allRefunds: (

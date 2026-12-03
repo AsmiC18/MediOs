@@ -10,10 +10,7 @@ import { AppointmentReminderSchedulerTask } from '../../jobs/scheduler/appointme
 import { JobService } from '../../jobs/job.service';
 import { JOB_TYPES } from '../../jobs/job-types.constants';
 import { DomainEventOutboxService } from '../../notifications/domain-event-outbox.service';
-import {
-  NOTIFICATION_CHANNEL_WHATSAPP,
-  NOTIFICATION_WHATSAPP_SKIP_REASON_CHANNEL_NOT_CONFIGURED,
-} from '../../notifications/notification.constants';
+import { NOTIFICATION_CHANNEL_EMAIL } from '../../notifications/notification.constants';
 import { instantiateNotificationDispatchJobHandler } from '../../notifications/notification-dispatch.handler.test-util';
 import { NotificationPolicyService } from '../../notifications/notification-policy.service';
 import { NotificationService } from '../../notifications/notification.service';
@@ -40,11 +37,17 @@ describe('Appointment reminder 24h H5', () => {
     prisma as never,
     preferenceService,
   );
+  const mockEmailSend = jest.fn(async () => ({
+    outcome: 'sent' as const,
+    providerMessageId: 'msg-h5',
+  }));
+
   const dispatchHandler = instantiateNotificationDispatchJobHandler({
     prisma,
     outboxService,
     notificationService,
     policyService,
+    emailProvider: { send: mockEmailSend },
   });
   const schedulerTask = new AppointmentReminderSchedulerTask(outboxService);
 
@@ -69,6 +72,7 @@ describe('Appointment reminder 24h H5', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     if (createdHospitalIds.length > 0) {
@@ -115,6 +119,7 @@ describe('Appointment reminder 24h H5', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();
@@ -139,6 +144,7 @@ describe('Appointment reminder 24h H5', () => {
         hospitalId: hospital.id,
         branchId: branch.id,
         phone: `9${runId.replace(/\D/g, '').slice(0, 9)}${suffix}`.slice(0, 15),
+        email: `h5-${runId}-${suffix}@example.com`,
         firstName: 'H5',
       },
     });
@@ -221,7 +227,7 @@ describe('Appointment reminder 24h H5', () => {
 
     const payload = outboxes[0].payload as Record<string, unknown>;
     expect(payload.patientId).toBe(ctx.patient.id);
-    expect(payload.channel).toBe(NOTIFICATION_CHANNEL_WHATSAPP);
+    expect(payload.channel).toBe(NOTIFICATION_CHANNEL_EMAIL);
     expect(JSON.stringify(payload)).not.toMatch(/password|jwt|accessToken/i);
 
     const jobs = await prisma.job.findMany({
@@ -477,7 +483,7 @@ describe('Appointment reminder 24h H5', () => {
     jest.restoreAllMocks();
   });
 
-  itWithDb('full pipeline marks whatsapp channel SKIPPED without legacy send jobs', async () => {
+  itWithDb('full pipeline dispatches email reminder', async () => {
     const ctx = await seedHospital('pipe');
 
     const startAt = new Date('2026-12-27T07:00:00.000Z');
@@ -511,11 +517,8 @@ describe('Appointment reminder 24h H5', () => {
     const notification = await prisma.notification.findFirstOrThrow({
       where: { hospitalId: ctx.hospital.id, outboxId: outbox.id },
     });
-    expect(notification.channel).toBe(NOTIFICATION_CHANNEL_WHATSAPP);
-    expect(notification.status).toBe(NotificationStatus.SKIPPED);
-    expect(notification.lastError).toBe(
-      NOTIFICATION_WHATSAPP_SKIP_REASON_CHANNEL_NOT_CONFIGURED,
-    );
+    expect(notification.channel).toBe(NOTIFICATION_CHANNEL_EMAIL);
+    expect(notification.status).toBe(NotificationStatus.DISPATCHED);
 
     const messages = await prisma.whatsAppMessage.findMany({
       where: { sourceNotificationId: notification.id },

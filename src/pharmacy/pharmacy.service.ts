@@ -36,6 +36,7 @@ import {
   allocateFefoBatches,
   assertBatchNotExpired,
   findEligibleBatches,
+  requireBatchSellingPrice,
 } from './utils/fefo.util';
 import { validateFormularyDispenseLine } from './utils/formulary-dispensing.util';
 import { resolveSubstitutionFields } from './utils/substitution.util';
@@ -188,8 +189,11 @@ export class PharmacyService {
     return dispensing;
   }
 
-  private async getDispensedQuantityForItem(prescriptionItemId: string): Promise<number> {
-    const aggregate = await this.prisma.pharmacyDispensingItem.aggregate({
+  private async getDispensedQuantityForItem(
+    prescriptionItemId: string,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<number> {
+    const aggregate = await db.pharmacyDispensingItem.aggregate({
       where: {
         prescriptionItemId,
         dispensing: {
@@ -200,6 +204,77 @@ export class PharmacyService {
     });
 
     return aggregate._sum.quantity ?? 0;
+  }
+
+  private assertNoDuplicatePrescriptionItems(
+    items: Array<{ prescriptionItemId: string }>,
+  ): void {
+    const seen = new Set<string>();
+    for (const item of items) {
+      if (seen.has(item.prescriptionItemId)) {
+        throw new BadRequestException(
+          'Duplicate prescription item in dispensing request',
+        );
+      }
+      seen.add(item.prescriptionItemId);
+    }
+  }
+
+  private aggregateRequestedQuantities(
+    lines: Array<{ prescriptionItemId: string; quantity: number }>,
+  ): Map<string, number> {
+    const totals = new Map<string, number>();
+    for (const line of lines) {
+      totals.set(
+        line.prescriptionItemId,
+        (totals.get(line.prescriptionItemId) ?? 0) + line.quantity,
+      );
+    }
+    return totals;
+  }
+
+  private assertPrescriptionDispensable(status: PrescriptionStatus): void {
+    if (status === PrescriptionStatus.CANCELLED) {
+      throw new BadRequestException(
+        'Cannot dispense from a cancelled prescription',
+      );
+    }
+    if (status === PrescriptionStatus.COMPLETED) {
+      throw new BadRequestException(
+        'Cannot dispense from a completed prescription',
+      );
+    }
+  }
+
+  private async lockPrescriptionForDispensing(
+    tx: Prisma.TransactionClient,
+    prescriptionId: string,
+  ): Promise<void> {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "Prescription" WHERE "id" = ${prescriptionId} FOR UPDATE
+    `;
+    if (rows.length === 0) {
+      throw new NotFoundException('Prescription not found');
+    }
+  }
+
+  private resolveDispensingBranchId(
+    user: AuthenticatedUser,
+    dtoBranchId: string | null | undefined,
+    encounterBranchId: string | null | undefined,
+  ): string | null {
+    if (
+      user.branchId != null &&
+      dtoBranchId != null &&
+      dtoBranchId !== user.branchId
+    ) {
+      throw new ForbiddenException('Access to this branch is not permitted');
+    }
+
+    return (
+      resolveCreateBranchId(user, dtoBranchId ?? encounterBranchId ?? null) ??
+      null
+    );
   }
 
   private async recordStockMovement(
@@ -375,8 +450,25 @@ export class PharmacyService {
       throw new BadRequestException('Cannot add batch to inactive product');
     }
 
-    if (dto.branchId) {
-      await this.validateBranch(user, dto.branchId);
+    if (
+      user.branchId != null &&
+      dto.branchId != null &&
+      dto.branchId !== user.branchId
+    ) {
+      throw new ForbiddenException('Access to this branch is not permitted');
+    }
+
+    const branchId =
+      resolveCreateBranchId(user, dto.branchId ?? product.branchId ?? null) ??
+      null;
+
+    if (branchId) {
+      await this.validateBranch(user, branchId);
+      assertBranchAccess(user, branchId);
+    }
+
+    if (product.branchId != null && branchId !== product.branchId) {
+      throw new ForbiddenException('Access to this branch is not permitted');
     }
 
     const expiryDate = new Date(dto.expiryDate);
@@ -388,7 +480,7 @@ export class PharmacyService {
         const created = await tx.pharmacyBatch.create({
           data: {
             hospitalId: user.hospitalId,
-            branchId: dto.branchId ?? product.branchId,
+            branchId,
             productId: product.id,
             batchNumber: dto.batchNumber.trim(),
             expiryDate,
@@ -586,19 +678,44 @@ export class PharmacyService {
       );
     }
 
-    if (prescription.status === PrescriptionStatus.CANCELLED) {
-      throw new BadRequestException(
-        'Cannot dispense from a cancelled prescription',
-      );
-    }
+    this.assertPrescriptionDispensable(prescription.status);
 
     assertBranchAccess(user, prescription.encounter.branchId);
 
-    let branchId =
-      dto.branchId ?? prescription.encounter.branchId ?? user.branchId ?? null;
-    if (dto.branchId) {
-      await this.validateBranch(user, dto.branchId);
-      branchId = dto.branchId;
+    const branchId = this.resolveDispensingBranchId(
+      user,
+      dto.branchId,
+      prescription.encounter.branchId,
+    );
+    if (branchId) {
+      await this.validateBranch(user, branchId);
+      assertBranchAccess(user, branchId);
+    }
+
+    this.assertNoDuplicatePrescriptionItems(dto.items);
+
+    const requestedByItem = this.aggregateRequestedQuantities(dto.items);
+    for (const [prescriptionItemId, requestedQuantity] of requestedByItem) {
+      const prescriptionItem = prescription.items.find(
+        (item) => item.id === prescriptionItemId,
+      );
+      if (!prescriptionItem) {
+        throw new BadRequestException(
+          'Prescription item does not belong to the prescription',
+        );
+      }
+      if (prescriptionItem.quantity == null) {
+        throw new BadRequestException(
+          'Prescription item quantity is required before dispensing',
+        );
+      }
+      const alreadyDispensed =
+        await this.getDispensedQuantityForItem(prescriptionItemId);
+      if (alreadyDispensed + requestedQuantity > prescriptionItem.quantity) {
+        throw new BadRequestException(
+          'Dispensed quantity would exceed prescribed quantity',
+        );
+      }
     }
 
     const resolvedLines: PreparedDispensingLine[] = [];
@@ -611,21 +728,6 @@ export class PharmacyService {
       if (!prescriptionItem) {
         throw new BadRequestException(
           'Prescription item does not belong to the prescription',
-        );
-      }
-
-      if (prescriptionItem.quantity == null) {
-        throw new BadRequestException(
-          'Prescription item quantity is required before dispensing',
-        );
-      }
-
-      const alreadyDispensed = await this.getDispensedQuantityForItem(
-        item.prescriptionItemId,
-      );
-      if (alreadyDispensed + item.quantity > prescriptionItem.quantity) {
-        throw new BadRequestException(
-          'Dispensed quantity would exceed prescribed quantity',
         );
       }
 
@@ -687,6 +789,9 @@ export class PharmacyService {
           );
         }
         assertBatchNotExpired(batch);
+        if ((batch.branchId ?? null) !== branchId) {
+          throw new ForbiddenException('Access to this branch is not permitted');
+        }
         if (batch.quantity < item.quantity) {
           throw new ConflictException('Insufficient stock in selected batch');
         }
@@ -696,7 +801,7 @@ export class PharmacyService {
             {
               batchId: batch.id,
               quantity: item.quantity,
-              unitPrice: batch.sellingPrice ? Number(batch.sellingPrice) : 0,
+              unitPrice: requireBatchSellingPrice(batch),
             },
           ],
         });
@@ -729,11 +834,16 @@ export class PharmacyService {
   ) {
     const { branchId, resolvedLines, patientId, prescriptionId } = prepared;
 
+    await this.lockPrescriptionForDispensing(tx, prescriptionId);
+    await this.revalidateDispensingInTransaction(tx, user, prepared);
+
     const allBatchIds = resolvedLines.flatMap((line) =>
       line.allocations.map((a) => a.batchId),
     );
 
     await lockBatchesInOrder(tx, allBatchIds);
+
+    const unitPriceByBatchId = new Map<string, number>();
 
     for (const line of resolvedLines) {
       for (const allocation of line.allocations) {
@@ -747,6 +857,19 @@ export class PharmacyService {
         }
 
         assertBatchNotExpired(locked);
+
+        if (locked.hospitalId !== user.hospitalId) {
+          throw new NotFoundException('Pharmacy batch not found');
+        }
+
+        if ((locked.branchId ?? null) !== branchId) {
+          throw new ForbiddenException('Access to this branch is not permitted');
+        }
+
+        unitPriceByBatchId.set(
+          locked.id,
+          requireBatchSellingPrice(locked),
+        );
 
         if (locked.quantity < allocation.quantity) {
           throw new ConflictException('Insufficient stock');
@@ -779,7 +902,7 @@ export class PharmacyService {
               substitutedAt: line.isSubstitution ? new Date() : null,
               batchId: allocation.batchId,
               quantity: allocation.quantity,
-              unitPrice: allocation.unitPrice,
+              unitPrice: unitPriceByBatchId.get(allocation.batchId)!,
             })),
           ),
         },
@@ -804,6 +927,62 @@ export class PharmacyService {
     }
 
     return created;
+  }
+
+  private async revalidateDispensingInTransaction(
+    tx: Prisma.TransactionClient,
+    user: AuthenticatedUser,
+    prepared: PreparedDispensing,
+  ): Promise<void> {
+    const prescription = await tx.prescription.findUnique({
+      where: { id: prepared.prescriptionId },
+      include: { items: true, encounter: true },
+    });
+
+    if (!prescription || prescription.hospitalId !== user.hospitalId) {
+      throw new NotFoundException('Prescription not found');
+    }
+
+    if (prescription.patientId !== prepared.patientId) {
+      throw new BadRequestException(
+        'Prescription does not belong to the specified patient',
+      );
+    }
+
+    this.assertPrescriptionDispensable(prescription.status);
+    assertBranchAccess(user, prescription.encounter.branchId);
+    assertBranchAccess(user, prepared.branchId);
+
+    const requestedByItem = this.aggregateRequestedQuantities(
+      prepared.resolvedLines.map((line) => ({
+        prescriptionItemId: line.prescriptionItemId,
+        quantity: line.allocations.reduce(
+          (sum, allocation) => sum + allocation.quantity,
+          0,
+        ),
+      })),
+    );
+
+    for (const [prescriptionItemId, requestedQuantity] of requestedByItem) {
+      const prescriptionItem = prescription.items.find(
+        (item) => item.id === prescriptionItemId,
+      );
+      if (!prescriptionItem || prescriptionItem.quantity == null) {
+        throw new BadRequestException(
+          'Prescription item quantity is required before dispensing',
+        );
+      }
+
+      const alreadyDispensed = await this.getDispensedQuantityForItem(
+        prescriptionItemId,
+        tx,
+      );
+      if (alreadyDispensed + requestedQuantity > prescriptionItem.quantity) {
+        throw new BadRequestException(
+          'Dispensed quantity would exceed prescribed quantity',
+        );
+      }
+    }
   }
 
   async finalizeDispensingAfterCreate(
@@ -941,7 +1120,27 @@ export class PharmacyService {
 
     const batchIds = dispensing.items.map((item) => item.batchId);
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.pharmacyDispensing.updateMany({
+        where: {
+          id: dispensing.id,
+          hospitalId: user.hospitalId,
+          status: PharmacyDispensingStatus.DISPENSED,
+        },
+        data: { status: PharmacyDispensingStatus.CANCELLED },
+      });
+
+      if (claimed.count !== 1) {
+        const current = await tx.pharmacyDispensing.findUnique({
+          where: { id: dispensing.id },
+          include: dispensingInclude,
+        });
+        if (current?.status === PharmacyDispensingStatus.CANCELLED) {
+          return { dispensing: current, restored: false };
+        }
+        throw new BadRequestException('Only dispensed records can be cancelled');
+      }
+
       await lockBatchesInOrder(tx, batchIds);
 
       for (const item of dispensing.items) {
@@ -966,12 +1165,19 @@ export class PharmacyService {
         });
       }
 
-      return tx.pharmacyDispensing.update({
+      const updated = await tx.pharmacyDispensing.findUniqueOrThrow({
         where: { id: dispensing.id },
-        data: { status: PharmacyDispensingStatus.CANCELLED },
         include: dispensingInclude,
       });
+
+      return { dispensing: updated, restored: true };
     });
+
+    if (!outcome.restored) {
+      return outcome.dispensing;
+    }
+
+    const updated = outcome.dispensing;
 
     await this.auditService.log({
       action: 'PHARMACY_DISPENSING_CANCELLED',

@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import {
   ExecutionContext,
   ForbiddenException,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -31,8 +32,9 @@ describe('Plan / feature gating integration', () => {
   let hospitalB: string;
   let adminUserId: string;
   let adminRoleId: string;
-  let basicPlanId: string;
-  let enterprisePlanId: string;
+  let starterPlanId: string;
+  let proPlanId: string;
+  let legacyEnterprisePlanId: string;
 
   let featureGate: FeatureGateService;
   let featureGuard: FeatureGuard;
@@ -60,8 +62,12 @@ describe('Plan / feature gating integration', () => {
     plansService = new PlansService(prisma as never, audit, featureGate);
 
     const catalogue = await bootstrapPlanCatalogue(prisma);
-    basicPlanId = catalogue.basicId;
-    enterprisePlanId = catalogue.enterpriseId;
+    starterPlanId = catalogue.starterId;
+    proPlanId = catalogue.proId;
+    const legacyEnterprise = await prisma.plan.findUnique({
+      where: { code: 'ENTERPRISE' },
+    });
+    legacyEnterprisePlanId = legacyEnterprise!.id;
 
     hospitalA = (
       await prisma.hospital.create({
@@ -114,6 +120,7 @@ describe('Plan / feature gating integration', () => {
   const itDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();
@@ -121,7 +128,7 @@ describe('Plan / feature gating integration', () => {
   };
 
   itDb('FeatureGateService allows enabled and denies disabled features', async () => {
-    await assignHospitalPlan(prisma, hospitalA, basicPlanId);
+    await assignHospitalPlan(prisma, hospitalA, starterPlanId);
 
     const prevEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = 'production';
@@ -152,7 +159,7 @@ describe('Plan / feature gating integration', () => {
     const prevEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = 'production';
 
-    await assignHospitalPlan(prisma, hospitalB, enterprisePlanId);
+    await assignHospitalPlan(prisma, hospitalB, proPlanId);
     await prisma.hospitalPlan.updateMany({
       where: { hospitalId: hospitalB, isActive: true },
       data: {
@@ -170,7 +177,7 @@ describe('Plan / feature gating integration', () => {
     const prevEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = 'production';
 
-    await assignHospitalPlan(prisma, hospitalA, enterprisePlanId);
+    await assignHospitalPlan(prisma, hospitalA, proPlanId);
     await prisma.hospitalPlan.updateMany({
       where: { hospitalId: hospitalB },
       data: { isActive: false },
@@ -185,7 +192,7 @@ describe('Plan / feature gating integration', () => {
   itDb('FeatureGuard enforces feature and requires hospital context', async () => {
     const prevEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = 'production';
-    await assignHospitalPlan(prisma, hospitalA, basicPlanId);
+    await assignHospitalPlan(prisma, hospitalA, starterPlanId);
 
     const reflector = new Reflector();
     const guard = new FeatureGuard(reflector, featureGate);
@@ -222,10 +229,10 @@ describe('Plan / feature gating integration', () => {
 
   itDb('admin can assign plan; enforces single active plan', async () => {
     await plansService.assignHospitalPlan(adminUser(), hospitalA, {
-      planId: basicPlanId,
+      planId: starterPlanId,
     });
     await plansService.assignHospitalPlan(adminUser(), hospitalA, {
-      planId: enterprisePlanId,
+      planId: proPlanId,
     });
 
     const active = await prisma.hospitalPlan.count({
@@ -234,7 +241,33 @@ describe('Plan / feature gating integration', () => {
     expect(active).toBe(1);
 
     const resolved = await plansService.getHospitalPlan(adminUser(), hospitalA);
-    expect(resolved.planCode).toBe(PLAN_CODES.ENTERPRISE);
+    expect(resolved.planCode).toBe(PLAN_CODES.PRO);
+  });
+
+  itDb('rejects assignment to inactive legacy plans', async () => {
+    await expect(
+      plansService.assignHospitalPlan(adminUser(), hospitalA, {
+        planId: legacyEnterprisePlanId,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  itDb('listPlans offers only active commercial catalogue', async () => {
+    const listed = await plansService.listPlans();
+    const codes = listed.map((p) => p.code).sort();
+    expect(codes).toEqual(
+      [PLAN_CODES.GROWTH, PLAN_CODES.PRO, PLAN_CODES.STARTER].sort(),
+    );
+    expect(listed.every((p) => p.isActive)).toBe(true);
+  });
+
+  itDb('repeated bootstrap soft-deactivates legacy plans', async () => {
+    await bootstrapPlanCatalogue(prisma);
+    const legacy = await prisma.plan.findMany({
+      where: { code: { in: ['BASIC', 'PROFESSIONAL', 'ENTERPRISE'] } },
+    });
+    expect(legacy).toHaveLength(3);
+    expect(legacy.every((p) => p.isActive === false)).toBe(true);
   });
 
   itDb('plan assignment is audited', async () => {
@@ -242,7 +275,7 @@ describe('Plan / feature gating integration', () => {
       where: { hospitalId: hospitalA, action: 'PLAN_CHANGED' },
     });
     await plansService.assignHospitalPlan(adminUser(), hospitalA, {
-      planId: basicPlanId,
+      planId: starterPlanId,
     });
     const after = await prisma.auditLog.count({
       where: { hospitalId: hospitalA, action: 'PLAN_CHANGED' },

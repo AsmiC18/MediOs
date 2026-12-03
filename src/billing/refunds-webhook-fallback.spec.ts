@@ -113,6 +113,10 @@ describe('RefundsService uncertain webhook fallback', () => {
 
       {} as RazorpayService,
 
+      {
+        resolveForPayment: jest.fn(),
+      } as never,
+
       { syncInvoiceSettlementStatus: jest.fn(), computeBalancesForInvoice: jest.fn() } as never,
 
     );

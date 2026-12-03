@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaClient, UserStatus } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { AuthSessionService } from '../auth/auth-session.service';
 import { UsersService } from '../users/users.service';
 import { HospitalsService } from './hospitals.service';
 
@@ -157,7 +158,11 @@ describe('Hospital and branch administration', () => {
 
       const audit = new AuditService(prisma as never);
       hospitalsService = new HospitalsService(prisma as never, audit);
-      usersService = new UsersService(prisma as never, audit);
+      usersService = new UsersService(
+        prisma as never,
+        audit,
+        new AuthSessionService(prisma as never),
+      );
 
       const hospital = await prisma.hospital.create({
         data: {
@@ -196,6 +201,7 @@ describe('Hospital and branch administration', () => {
 
     afterAll(async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await prisma.user.deleteMany({ where: { hospitalId: dbHospitalId } });
@@ -208,6 +214,7 @@ describe('Hospital and branch administration', () => {
     const itDb = (name: string, fn: () => Promise<void>) => {
       it(name, async () => {
         if (!dbAvailable) {
+          failIfDatabaseUnavailable(dbAvailable);
           return;
         }
         await fn();

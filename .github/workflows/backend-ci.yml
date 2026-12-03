@@ -1,0 +1,81 @@
+name: Backend CI
+
+on:
+  push:
+    branches:
+      - vishnu
+      - main
+      - master
+  pull_request:
+
+concurrency:
+  group: backend-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    env:
+      CI: true
+      NODE_ENV: test
+      DATABASE_URL: postgresql://medios:medios@localhost:5432/medios_test?schema=public
+      TENANT_TEST_DATABASE_URL: postgresql://medios:medios@localhost:5432/medios_test?schema=public
+      REQUIRE_TEST_DATABASE: 'true'
+      JWT_SECRET: ci-jwt-secret-at-least-thirty-two-characters-long
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: medios
+          POSTGRES_PASSWORD: medios
+          POSTGRES_DB: medios_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U medios -d medios_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Apply migrations
+        run: npx prisma migrate deploy
+
+      - name: Prisma validate
+        run: npx prisma validate
+
+      - name: Build
+        run: npm run build
+
+      - name: Staff route authorization audit
+        run: npm run audit:staff-routes
+
+      - name: Unit and integration tests (excludes tenant-isolation security suite)
+        run: npm test -- --runInBand --testPathIgnorePatterns=tenant-isolation
+
+      - name: Security regression (Phases 2–6, serial)
+        run: node test/run-phase4-security.mjs
+
+      - name: Other HTTP end-to-end tests
+        run: npm run test:e2e -- --runInBand --testPathIgnorePatterns=tenant-isolation-http
+
+      - name: Verify diff has no conflict markers or whitespace errors
+        run: git diff --check

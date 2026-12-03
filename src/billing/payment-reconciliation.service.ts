@@ -23,6 +23,11 @@ import { PaymentEntity, PaymentLinkEntity } from './razorpay-provider.types';
 import { RazorpayReadError } from './razorpay.errors';
 import { RAZORPAY_RECONCILIATION_READER } from './razorpay-reconciliation.reader';
 import type { RazorpayReconciliationReader } from './razorpay-reconciliation.reader';
+import { RazorpayMerchantResolver } from './razorpay-merchant.resolver';
+import {
+  MerchantCredentialMissingError,
+  RazorpayMerchantContext,
+} from './razorpay-merchant.types';
 import { InvoiceSplitPayerService } from './invoice-split-payer.service';
 import { providerAmountsMatch } from './utils/razorpay-amount.util';
 
@@ -37,6 +42,7 @@ export class PaymentReconciliationService {
     @Inject(RAZORPAY_RECONCILIATION_READER)
     private readonly providerReader: RazorpayReconciliationReader,
     private readonly invoiceSplitPayerService: InvoiceSplitPayerService,
+    private readonly razorpayMerchantResolver: RazorpayMerchantResolver,
   ) {}
 
   async reconcilePayment(
@@ -90,6 +96,22 @@ export class PaymentReconciliationService {
       source: 'background_job' as const,
     };
 
+    let merchant;
+    try {
+      merchant = await this.razorpayMerchantResolver.resolveForPayment(payment);
+    } catch (error) {
+      if (error instanceof MerchantCredentialMissingError) {
+        await this.auditReview(payment, auditContext, 'retryable_error', {
+          reason: 'merchant_credential_missing',
+        });
+        return this.result(paymentId, hospitalId, 'retryable_error', {
+          previousStatus: payment.status,
+          message: 'merchant_credential_missing',
+        });
+      }
+      throw error;
+    }
+
     let linkEntity: PaymentLinkEntity | null = null;
     let linkResolution:
       | { kind: 'ok'; link: PaymentLinkEntity }
@@ -98,7 +120,11 @@ export class PaymentReconciliationService {
       | { kind: 'mismatch'; reason: string };
 
     try {
-      linkResolution = await this.resolveProviderPaymentLink(payment, invoice);
+      linkResolution = await this.resolveProviderPaymentLink(
+        payment,
+        invoice,
+        merchant,
+      );
     } catch (error) {
       return this.handleReadError(error, payment);
     }
@@ -196,6 +222,7 @@ export class PaymentReconciliationService {
       try {
         providerPayment = await this.providerReader.fetchPayment(
           providerPaymentId,
+          merchant,
         );
       } catch (error) {
         return this.handleReadError(error, payment);
@@ -336,6 +363,7 @@ export class PaymentReconciliationService {
   private async resolveProviderPaymentLink(
     payment: Payment,
     invoice: Invoice,
+    merchant: RazorpayMerchantContext,
   ): Promise<
     | { kind: 'ok'; link: PaymentLinkEntity }
     | { kind: 'no_match' }
@@ -346,12 +374,14 @@ export class PaymentReconciliationService {
       try {
         const link = await this.providerReader.fetchPaymentLink(
           payment.providerPaymentLinkId,
+          merchant,
         );
         return this.validateLinkEntity(link, payment, invoice);
       } catch (error) {
         if (error instanceof RazorpayReadError && error.kind === 'not_found') {
           const listed = await this.providerReader.listPaymentLinksByReferenceId(
             payment.id,
+            merchant,
           );
           return this.pickLinkFromList(listed, payment, invoice);
         }
@@ -361,6 +391,7 @@ export class PaymentReconciliationService {
 
     const listed = await this.providerReader.listPaymentLinksByReferenceId(
       payment.id,
+      merchant,
     );
     return this.pickLinkFromList(listed, payment, invoice);
   }

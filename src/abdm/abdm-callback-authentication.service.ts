@@ -28,7 +28,12 @@ export class AbdmCallbackAuthenticationService {
   async assertCallbackAuthenticated(
     headers: AbdmCallbackRequestHeaders,
   ): Promise<void> {
-    if (this.environmentService.isMockMode()) {
+    const runtimeMode = this.environmentService.getRuntimeMode?.();
+    if (runtimeMode === 'disabled') {
+      throw new ServiceUnavailableException('ABDM integration is disabled');
+    }
+
+    if (runtimeMode === 'mock' || this.environmentService.isMockMode()) {
       return;
     }
 

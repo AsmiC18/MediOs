@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -17,7 +18,11 @@ import {
   PLAN_CHANGED,
   PLAN_FEATURE_UPDATED,
 } from './plan-audit.actions';
-import { assignHospitalPlan } from './plan-bootstrap.util';
+import {
+  assignHospitalPlan,
+  COMMERCIAL_PLAN_CODES,
+  isCommercialPlanCode,
+} from './plan-bootstrap.util';
 
 export type PlanAdminUser = {
   sub: string;
@@ -35,6 +40,10 @@ export class PlansService {
 
   listPlans() {
     return this.prisma.plan.findMany({
+      where: {
+        code: { in: [...COMMERCIAL_PLAN_CODES] },
+        isActive: true,
+      },
       orderBy: { code: 'asc' },
       select: {
         id: true,
@@ -74,10 +83,17 @@ export class PlansService {
   }
 
   async createPlan(user: PlanAdminUser, dto: CreatePlanDto) {
+    const code = dto.code.trim().toUpperCase();
+    if (!isCommercialPlanCode(code)) {
+      throw new BadRequestException(
+        `Plan code must be one of: ${COMMERCIAL_PLAN_CODES.join(', ')}`,
+      );
+    }
+
     try {
       const plan = await this.prisma.plan.create({
         data: {
-          code: dto.code.trim().toUpperCase(),
+          code,
           name: dto.name.trim(),
           description: dto.description?.trim(),
           isActive: dto.isActive ?? true,
@@ -197,7 +213,7 @@ export class PlansService {
     const plan = await this.prisma.plan.findUnique({
       where: { id: dto.planId },
     });
-    if (!plan || !plan.isActive) {
+    if (!plan || !plan.isActive || !isCommercialPlanCode(plan.code)) {
       throw new NotFoundException('Plan not found');
     }
 

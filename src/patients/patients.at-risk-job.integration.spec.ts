@@ -80,6 +80,7 @@ describe('Patient at-risk job (integration)', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     await prisma.job.deleteMany({ where: { hospitalId } });
@@ -92,6 +93,7 @@ describe('Patient at-risk job (integration)', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

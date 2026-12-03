@@ -70,6 +70,7 @@ describe('Pharmacy inventory scan (integration)', () => {
 
   it('creates low-stock outbox once per window', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 

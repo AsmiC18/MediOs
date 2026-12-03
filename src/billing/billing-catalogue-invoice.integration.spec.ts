@@ -5,6 +5,7 @@ import { BillingService } from './billing.service';
 
 const VALID_GSTIN = '36AABCU9603R1Z5';
 
+import { failIfDatabaseUnavailable } from '../test-support/database-integration-test.util';
 describe('Billing catalogue invoice snapshots', () => {
   const prisma = new PrismaClient();
   let dbAvailable = false;

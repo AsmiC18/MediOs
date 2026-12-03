@@ -1,4 +1,5 @@
 import {
+  JobStatus,
   NotificationStatus,
   PrismaClient,
   ResourceStatus,
@@ -8,10 +9,7 @@ import { AuditService } from '../../audit/audit.service';
 import { JobService } from '../../jobs/job.service';
 import { JOB_TYPES } from '../../jobs/job-types.constants';
 import { DomainEventOutboxService } from '../../notifications/domain-event-outbox.service';
-import {
-  NOTIFICATION_CHANNEL_WHATSAPP,
-  NOTIFICATION_WHATSAPP_SKIP_REASON_CHANNEL_NOT_CONFIGURED,
-} from '../../notifications/notification.constants';
+import { NOTIFICATION_CHANNEL_EMAIL } from '../../notifications/notification.constants';
 import { instantiateNotificationDispatchJobHandler } from '../../notifications/notification-dispatch.handler.test-util';
 import { NotificationPolicyService } from '../../notifications/notification-policy.service';
 import { NotificationService } from '../../notifications/notification.service';
@@ -48,11 +46,17 @@ describe('Appointment rescheduled H6-C producer', () => {
     prisma as never,
     preferenceService,
   );
+  const mockEmailSend = jest.fn(async () => ({
+    outcome: 'sent' as const,
+    providerMessageId: 'msg-h6c',
+  }));
+
   const dispatchHandler = instantiateNotificationDispatchJobHandler({
     prisma,
     outboxService,
     notificationService,
     policyService,
+    emailProvider: { send: mockEmailSend },
   });
 
   let appointmentsService: AppointmentsService;
@@ -86,6 +90,7 @@ describe('Appointment rescheduled H6-C producer', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     try {
@@ -165,7 +170,7 @@ describe('Appointment rescheduled H6-C producer', () => {
     );
   });
 
-  /** Keeps notification.dispatch jobs off the global claim queue until the test is ready. */
+  /** Keeps notification.dispatch jobs off the global claim queue while this spec drives the handler manually. */
   async function holdDispatchJobUntilReady(jobId: string): Promise<void> {
     await prisma.job.update({
       where: { id: jobId },
@@ -175,16 +180,10 @@ describe('Appointment rescheduled H6-C producer', () => {
     });
   }
 
-  async function releaseDispatchJobForHandling(jobId: string): Promise<void> {
-    await prisma.job.update({
-      where: { id: jobId },
-      data: { availableAt: new Date() },
-    });
-  }
-
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();
@@ -215,6 +214,7 @@ describe('Appointment rescheduled H6-C producer', () => {
         hospitalId: hospital.id,
         branchId: branch.id,
         phone: `7${runId.replace(/\D/g, '').slice(0, 9)}${suffix}`.slice(0, 15),
+        email: `h6c-${runId}-${suffix}@example.com`,
         firstName: 'H6C',
       },
     });
@@ -306,7 +306,7 @@ describe('Appointment rescheduled H6-C producer', () => {
     expect(payload.branchId).toBe(created.branchId);
     expect(payload.previousScheduledAt).toBe(originalStart);
     expect(payload.scheduledAt).toBe(rescheduledStart1);
-    expect(payload.channel).toBe(NOTIFICATION_CHANNEL_WHATSAPP);
+    expect(payload.channel).toBe(NOTIFICATION_CHANNEL_EMAIL);
     expect(typeof payload.text).toBe('string');
     expect(String(payload.text)).toContain('rescheduled');
     expect(JSON.stringify(payload)).not.toMatch(/password|jwt|accessToken/i);
@@ -555,22 +555,18 @@ describe('Appointment rescheduled H6-C producer', () => {
     });
     createdJobIds.push(dispatchJob.id);
     await holdDispatchJobUntilReady(dispatchJob.id);
-    await releaseDispatchJobForHandling(dispatchJob.id);
     await dispatchHandler.handle(dispatchJob, { workerId: 'worker-h6c-allow' });
 
     const notification = await prisma.notification.findFirstOrThrow({
       where: { hospitalId: ctx.hospital.id, outboxId: outbox.id },
     });
     expect(notification.category).toBe(APPOINTMENT_RESCHEDULED_CATEGORY);
-    expect(notification.status).toBe(NotificationStatus.SKIPPED);
-    expect(notification.lastError).toBe(
-      NOTIFICATION_WHATSAPP_SKIP_REASON_CHANNEL_NOT_CONFIGURED,
-    );
+    expect(notification.status).toBe(NotificationStatus.DISPATCHED);
   });
 
   itWithDb('policy skips reschedule when patient opted out', async () => {
     const ctx = await seedSchedulingContext('pol-skip');
-    const pref = await preferenceService.upsertWhatsAppTransactionalEnabled(
+    const pref = await preferenceService.upsertEmailTransactionalEnabled(
       ctx.hospital.id,
       ctx.patient.id,
       false,
@@ -603,7 +599,6 @@ describe('Appointment rescheduled H6-C producer', () => {
     });
     createdJobIds.push(dispatchJob.id);
     await holdDispatchJobUntilReady(dispatchJob.id);
-    await releaseDispatchJobForHandling(dispatchJob.id);
     await dispatchHandler.handle(dispatchJob, { workerId: 'worker-h6c-skip' });
 
     const notification = await prisma.notification.findFirstOrThrow({
@@ -611,11 +606,11 @@ describe('Appointment rescheduled H6-C producer', () => {
     });
     expect(notification.status).toBe(NotificationStatus.SKIPPED);
     expect(notification.lastError).toBe(
-      NOTIFICATION_POLICY_SKIP_REASON.PATIENT_WHATSAPP_OPTED_OUT,
+      NOTIFICATION_POLICY_SKIP_REASON.PATIENT_EMAIL_OPTED_OUT,
     );
   });
 
-  itWithDb('runs full reschedule pipeline with whatsapp channel SKIPPED and no send jobs', async () => {
+  itWithDb('runs full reschedule pipeline with email dispatch', async () => {
     const ctx = await seedSchedulingContext('pipeline');
     const created = await createAppointmentAt(
       ctx,
@@ -643,7 +638,6 @@ describe('Appointment rescheduled H6-C producer', () => {
     });
     createdJobIds.push(dispatchJob.id);
     await holdDispatchJobUntilReady(dispatchJob.id);
-    await releaseDispatchJobForHandling(dispatchJob.id);
     await dispatchHandler.handle(dispatchJob, {
       workerId: 'worker-h6c-pipeline',
     });
@@ -651,11 +645,8 @@ describe('Appointment rescheduled H6-C producer', () => {
     const notification = await prisma.notification.findFirstOrThrow({
       where: { hospitalId: ctx.hospital.id, outboxId: outbox.id },
     });
-    expect(notification.channel).toBe(NOTIFICATION_CHANNEL_WHATSAPP);
-    expect(notification.status).toBe(NotificationStatus.SKIPPED);
-    expect(notification.lastError).toBe(
-      NOTIFICATION_WHATSAPP_SKIP_REASON_CHANNEL_NOT_CONFIGURED,
-    );
+    expect(notification.channel).toBe(NOTIFICATION_CHANNEL_EMAIL);
+    expect(notification.status).toBe(NotificationStatus.DISPATCHED);
 
     const notificationPayload = notification.payload as {
       data?: { scheduledAt?: string; previousScheduledAt?: string };
@@ -716,7 +707,14 @@ describe('Appointment rescheduled H6-C producer', () => {
     });
     expect(appt.startAt.toISOString()).toBe(rescheduledStart2);
 
-    await releaseDispatchJobForHandling(reminderDispatchJob.id);
+    const jobHeldOffGlobalQueue = await prisma.job.findUniqueOrThrow({
+      where: { id: reminderDispatchJob.id },
+    });
+    expect(jobHeldOffGlobalQueue.status).toBe(JobStatus.PENDING);
+    expect(jobHeldOffGlobalQueue.availableAt.getTime()).toBeGreaterThan(
+      Date.now(),
+    );
+
     await dispatchHandler.handle(reminderDispatchJob, {
       workerId: 'worker-h6c-stale-reminder',
     });
@@ -764,7 +762,6 @@ describe('Appointment rescheduled H6-C producer', () => {
     });
     createdJobIds.push(rescheduleJob.id);
     await holdDispatchJobUntilReady(rescheduleJob.id);
-    await releaseDispatchJobForHandling(rescheduleJob.id);
     await dispatchHandler.handle(rescheduleJob, {
       workerId: 'worker-h6c-new-resched',
     });
@@ -773,10 +770,7 @@ describe('Appointment rescheduled H6-C producer', () => {
       where: { hospitalId: ctx.hospital.id, outboxId: rescheduleOutbox.id },
     });
     expect(notification.category).toBe(APPOINTMENT_RESCHEDULED_CATEGORY);
-    expect(notification.status).toBe(NotificationStatus.SKIPPED);
-    expect(notification.lastError).toBe(
-      NOTIFICATION_WHATSAPP_SKIP_REASON_CHANNEL_NOT_CONFIGURED,
-    );
+    expect(notification.status).toBe(NotificationStatus.DISPATCHED);
 
     const data = (notification.payload as { data?: Record<string, string> })
       .data;

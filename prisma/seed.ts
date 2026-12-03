@@ -2,8 +2,8 @@ import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { bootstrapHospitalRoleCatalogue } from '../src/roles/role-bootstrap.util';
 import {
-  bootstrapHospitalEnterprisePlan,
   bootstrapPlanCatalogue,
+  ensureDemoHospitalStarterPlan,
 } from '../src/plans/plan-bootstrap.util';
 import { upsertDevelopmentIcd10Fixture } from '../src/clinical/icd10/icd10-development-fixture';
 import { requireSeedAdminPassword } from '../src/seed/seed-admin-password.util';
@@ -526,6 +526,31 @@ async function main() {
     },
   });
 
+  const diagnosticsVerifyPermission = await prisma.permission.upsert({
+    where: { name: 'diagnostics:verify' },
+    update: {
+      description: 'Verify diagnostic results entered by another user',
+    },
+    create: {
+      name: 'diagnostics:verify',
+      description: 'Verify diagnostic results entered by another user',
+    },
+  });
+
+  await prisma.rolePermission.upsert({
+    where: {
+      roleId_permissionId: {
+        roleId: role.id,
+        permissionId: diagnosticsVerifyPermission.id,
+      },
+    },
+    update: {},
+    create: {
+      roleId: role.id,
+      permissionId: diagnosticsVerifyPermission.id,
+    },
+  });
+
   const emergencyReadPermission = await prisma.permission.upsert({
     where: { name: 'emergency:read' },
     update: { description: 'View emergency visits and triage records' },
@@ -857,6 +882,10 @@ async function main() {
     },
     { name: 'hospitals:read', description: 'View hospital profile' },
     { name: 'hospitals:manage', description: 'Update hospital profile' },
+    {
+      name: 'hospitals:razorpay:manage',
+      description: 'Manage hospital Razorpay merchant configuration',
+    },
     { name: 'branches:read', description: 'View branches' },
     { name: 'branches:manage', description: 'Create and manage branches' },
   ];
@@ -935,7 +964,7 @@ async function main() {
   const bootstrapResult = await bootstrapHospitalRoleCatalogue(prisma, hospital.id);
 
   await bootstrapPlanCatalogue(prisma);
-  await bootstrapHospitalEnterprisePlan(prisma, hospital.id);
+  await ensureDemoHospitalStarterPlan(prisma, hospital.id, hospital.code);
 
   // DEVELOPMENT FIXTURE ONLY — not a complete WHO ICD-10 catalogue.
   await upsertDevelopmentIcd10Fixture(prisma);

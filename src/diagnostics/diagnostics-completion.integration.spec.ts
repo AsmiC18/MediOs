@@ -25,6 +25,8 @@ import {
   diagnosticOrderCompletedIdempotencyKey,
 } from './diagnostic-order-completed-event.util';
 import { DepartmentBillingEnqueueService } from '../billing/department/department-billing-enqueue.service';
+import { failIfDatabaseUnavailable } from '../test-support/database-integration-test.util';
+import { DIAGNOSTICS_VERIFY_PERMISSION } from './diagnostics.permissions';
 import { DiagnosticsService } from './diagnostics.service';
 
 describe('Diagnostic order completion (integration)', () => {
@@ -35,6 +37,7 @@ describe('Diagnostic order completion (integration)', () => {
   let hospitalId: string;
   let branchId: string;
   let userId: string;
+  let verifierId: string;
   let patientId: string;
   let service: DiagnosticsService;
   let dispatchHandler: NotificationDispatchJobHandler;
@@ -96,6 +99,7 @@ describe('Diagnostic order completion (integration)', () => {
     const role = await prisma.role.create({
       data: { hospitalId, name: `Role-${runId}` },
     });
+    await grantDiagnosticsVerify(prisma, role.id);
 
     const admin = await prisma.user.create({
       data: {
@@ -108,6 +112,18 @@ describe('Diagnostic order completion (integration)', () => {
       },
     });
     userId = admin.id;
+
+    const verifier = await prisma.user.create({
+      data: {
+        hospitalId,
+        branchId,
+        roleId: role.id,
+        name: 'Lab Supervisor',
+        email: `diag-verify-${runId}@example.com`,
+        passwordHash: 'hash',
+      },
+    });
+    verifierId = verifier.id;
 
     const patient = await prisma.patient.create({
       data: {
@@ -164,12 +180,17 @@ describe('Diagnostic order completion (integration)', () => {
       resultValue: '12.5',
       resultUnit: 'g/dL',
     });
+    await service.verifyResult(
+      { sub: verifierId, hospitalId, branchId: null },
+      item.id,
+    );
 
     return order.id;
   }
 
   it('completes order with outbox and notification.dispatch atomically', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -239,3 +260,24 @@ describe('Diagnostic order completion (integration)', () => {
     expect(outboxAfter.status).toBe(DomainEventOutboxStatus.PROCESSED);
   });
 });
+
+async function grantDiagnosticsVerify(
+  prisma: PrismaClient,
+  roleId: string,
+): Promise<void> {
+  const permission = await prisma.permission.upsert({
+    where: { name: DIAGNOSTICS_VERIFY_PERMISSION },
+    update: {},
+    create: {
+      name: DIAGNOSTICS_VERIFY_PERMISSION,
+      description: 'Verify diagnostic results entered by another user',
+    },
+  });
+  await prisma.rolePermission.upsert({
+    where: {
+      roleId_permissionId: { roleId, permissionId: permission.id },
+    },
+    update: {},
+    create: { roleId, permissionId: permission.id },
+  });
+}

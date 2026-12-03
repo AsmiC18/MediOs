@@ -30,6 +30,7 @@ import { NotificationService } from './notification.service';
 
 
 
+import { failIfDatabaseUnavailable } from '../test-support/database-integration-test.util';
 describe('Notification dispatch H1 foundation', () => {
 
   describe('handler (unit)', () => {
@@ -418,9 +419,8 @@ describe('Notification dispatch H1 foundation', () => {
     afterAll(async () => {
 
       if (!dbAvailable) {
-
+        failIfDatabaseUnavailable(dbAvailable);
         return;
-
       }
 
       if (createdJobIds.length > 0) {
@@ -470,9 +470,8 @@ describe('Notification dispatch H1 foundation', () => {
       it(name, async () => {
 
         if (!dbAvailable) {
-
+          failIfDatabaseUnavailable(dbAvailable);
           return;
-
         }
 
         await fn();
@@ -710,5 +709,3 @@ describe('Notification dispatch H1 foundation', () => {
   });
 
 });
-
-

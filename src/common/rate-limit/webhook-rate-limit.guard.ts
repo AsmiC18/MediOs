@@ -25,11 +25,17 @@ export class WebhookRateLimitGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<{
       ip?: string;
       headers?: Record<string, string | string[] | undefined>;
+      params?: { routeToken?: string };
+      webhookRateLimitRouteToken?: string;
     }>();
+
+    const routeToken =
+      request.webhookRateLimitRouteToken ?? request.params?.routeToken;
 
     await this.webhookRateLimitService.recordIngress(
       provider,
       resolveClientIp(request),
+      routeToken,
     );
     return true;
   }

@@ -1,9 +1,24 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { AbdmEnvironment } from '@prisma/client';
+import { isProduction, parseBooleanEnv } from '../common/config/app-environment';
+
+export type AbdmRuntimeMode = 'disabled' | 'mock' | 'live';
 
 export type AbdmEnvironmentInfo = {
   environment: AbdmEnvironment;
+  runtimeMode: AbdmRuntimeMode;
+  /** True when the process is not in the disabled staged mode. */
+  integrationEnabled: boolean;
   mockMode: boolean;
+  /**
+   * Real gateway ABHA verification is not implemented.
+   * This stays false in disabled, mock, and live modes.
+   */
+  liveAbhaVerification: false;
   baseUrlConfigured: boolean;
   requestTimeoutMs: number;
 };
@@ -31,16 +46,60 @@ export class AbdmEnvironmentService {
     return AbdmEnvironment.SANDBOX;
   }
 
+  /**
+   * ABDM_ENABLED defaults to false.
+   * Production stays disabled until this is explicitly true.
+   * Development and test keep the historical mock default when this is unset.
+   */
+  isIntegrationEnabled(): boolean {
+    return parseBooleanEnv(process.env.ABDM_ENABLED, false);
+  }
+
   isMockMode(): boolean {
-    const raw = process.env.ABDM_MOCK_MODE?.trim().toLowerCase();
-    if (raw === 'false') {
+    if (isProduction()) {
       return false;
     }
-    if (raw === 'true') {
+
+    const raw = process.env.ABDM_MOCK_MODE?.trim().toLowerCase();
+    if (raw === 'false' || raw === '0' || raw === 'no') {
+      return false;
+    }
+    if (raw === 'true' || raw === '1' || raw === 'yes') {
       return true;
     }
-    // Unset: mock in sandbox (safe local default); production defaults to real mode (fail closed).
+    // Unset outside production: mock unless ABDM_ENV=production (existing test default).
     return this.getEnvironment() !== AbdmEnvironment.PRODUCTION;
+  }
+
+  getRuntimeMode(): AbdmRuntimeMode {
+    if (isProduction()) {
+      return this.isIntegrationEnabled() ? 'live' : 'disabled';
+    }
+
+    if (this.isMockMode()) {
+      return 'mock';
+    }
+
+    return this.isIntegrationEnabled() ? 'live' : 'disabled';
+  }
+
+  /**
+   * Gateway calls are allowed only in live mode.
+   * Mock callers must return before invoking this.
+   */
+  assertLiveOperationsAllowed(): void {
+    const mode = this.getRuntimeMode();
+    if (mode === 'live') {
+      return;
+    }
+
+    if (mode === 'mock') {
+      throw new ServiceUnavailableException(
+        'ABDM live operations are not available in mock mode',
+      );
+    }
+
+    throw new ServiceUnavailableException('ABDM integration is disabled');
   }
 
   getCallbackSecret(): string | null {
@@ -189,9 +248,14 @@ export class AbdmEnvironmentService {
   getEnvironmentInfo(): AbdmEnvironmentInfo {
     const baseUrl = this.getBaseUrl();
 
+    const runtimeMode = this.getRuntimeMode();
+
     return {
       environment: this.getEnvironment(),
-      mockMode: this.isMockMode(),
+      runtimeMode,
+      integrationEnabled: runtimeMode !== 'disabled',
+      mockMode: runtimeMode === 'mock',
+      liveAbhaVerification: false,
       baseUrlConfigured: Boolean(baseUrl),
       requestTimeoutMs: this.getRequestTimeoutMs(),
     };

@@ -1,0 +1,4 @@
+export const USER_CREATED = 'USER_CREATED';
+export const USER_UPDATED = 'USER_UPDATED';
+export const USER_STATUS_CHANGED = 'USER_STATUS_CHANGED';
+export const USER_LIST_READ = 'USER_LIST_READ';

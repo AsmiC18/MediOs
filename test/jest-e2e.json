@@ -8,7 +8,7 @@
     "^.+\\.(t|j)s$": "ts-jest"
   },
   "transformIgnorePatterns": [
-    "node_modules/(?!@nestjs/config/|@nestjs/jwt/|@nestjs/passport/)"
+    "node_modules/(?!@nestjs/config/|@nestjs/jwt/|@nestjs/passport/|@nestjs/schedule/)"
   ],
   "testTimeout": 60000
 }

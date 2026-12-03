@@ -52,6 +52,7 @@ describe('Notification dispatch H2', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     if (createdJobIds.length > 0) {
@@ -78,6 +79,7 @@ describe('Notification dispatch H2', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

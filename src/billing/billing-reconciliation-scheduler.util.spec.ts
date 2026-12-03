@@ -239,6 +239,7 @@ describe('billing-reconciliation-scheduler.util (integration)', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     await prisma.job.deleteMany({
@@ -257,6 +258,7 @@ describe('billing-reconciliation-scheduler.util (integration)', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

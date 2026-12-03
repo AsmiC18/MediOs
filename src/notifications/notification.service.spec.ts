@@ -27,6 +27,7 @@ describe('NotificationService (PostgreSQL)', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     if (createdNotificationIds.length > 0) {
@@ -50,6 +51,7 @@ describe('NotificationService (PostgreSQL)', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

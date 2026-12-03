@@ -29,6 +29,29 @@ export class PatientNotificationPreferenceService {
     return preference.whatsappTransactionalEnabled;
   }
 
+  /**
+   * Missing preference row means transactional email is enabled (default opt-in).
+   */
+  async isEmailTransactionalEnabled(
+    hospitalId: string,
+    patientId: string,
+    client?: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    const db = client ?? this.prisma;
+    const preference = await db.patientNotificationPreference.findUnique({
+      where: {
+        hospitalId_patientId: {
+          hospitalId,
+          patientId,
+        },
+      },
+    });
+    if (!preference) {
+      return true;
+    }
+    return preference.emailTransactionalEnabled;
+  }
+
   async upsertWhatsAppTransactionalEnabled(
     hospitalId: string,
     patientId: string,
@@ -50,6 +73,31 @@ export class PatientNotificationPreferenceService {
       },
       update: {
         whatsappTransactionalEnabled: enabled,
+      },
+    });
+  }
+
+  async upsertEmailTransactionalEnabled(
+    hospitalId: string,
+    patientId: string,
+    enabled: boolean,
+    client?: Prisma.TransactionClient,
+  ) {
+    const db = client ?? this.prisma;
+    return db.patientNotificationPreference.upsert({
+      where: {
+        hospitalId_patientId: {
+          hospitalId,
+          patientId,
+        },
+      },
+      create: {
+        hospitalId,
+        patientId,
+        emailTransactionalEnabled: enabled,
+      },
+      update: {
+        emailTransactionalEnabled: enabled,
       },
     });
   }

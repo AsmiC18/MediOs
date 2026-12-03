@@ -76,7 +76,6 @@ describe('OpdQueueService branch scope', () => {
     service = new OpdQueueService(
       prisma as unknown as PrismaService,
       auditService as unknown as AuditService,
-      { enqueueAfterCommit: jest.fn() } as never,
     );
   });
 
@@ -291,14 +290,14 @@ describe('OpdQueueService branch scope', () => {
         ...baseEntry,
         branchId: branchB,
         status: OpdQueueStatus.WAITING,
-        priority: OpdQueuePriority.HIGH,
+        priority: OpdQueuePriority.URGENT,
       });
 
       const updated = await service.updatePriority(hospitalWideUser, 'q-a', {
-        priority: OpdQueuePriority.HIGH,
+        priority: OpdQueuePriority.URGENT,
       });
 
-      expect(updated.priority).toBe(OpdQueuePriority.HIGH);
+      expect(updated.priority).toBe(OpdQueuePriority.URGENT);
     });
   });
 });

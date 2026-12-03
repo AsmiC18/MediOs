@@ -125,6 +125,8 @@ export class AbdmHfrSearchService {
       return this.searchMock(dto);
     }
 
+    this.environmentService.assertLiveOperationsAllowed?.();
+
     const searchUrl = this.environmentService.getHfrSearchUrl();
 
     if (!searchUrl) {

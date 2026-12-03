@@ -10,6 +10,7 @@ import {
   PaymentProvider,
   PaymentStatus,
   Prisma,
+  RazorpayMerchantScope,
   Refund,
   RefundStatus,
 } from '@prisma/client';
@@ -23,6 +24,7 @@ import {
 } from './refund-reconciliation.types';
 import { RejectRefundDto } from './dto/reject-refund.dto';
 import { RazorpayError } from './razorpay.errors';
+import { RazorpayMerchantResolver } from './razorpay-merchant.resolver';
 import { RazorpayService } from './razorpay.service';
 import { InvoiceSplitPayerService } from './invoice-split-payer.service';
 import { roundMoney, toDecimal } from './utils/money.util';
@@ -64,6 +66,7 @@ export class RefundsService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly razorpayService: RazorpayService,
+    private readonly razorpayMerchantResolver: RazorpayMerchantResolver,
     private readonly invoiceSplitPayerService: InvoiceSplitPayerService,
   ) {}
 
@@ -481,13 +484,19 @@ export class RefundsService {
     });
 
     try {
-      const providerRefund = await this.razorpayService.createRefund({
-        refundId: refund.id,
-        providerPaymentId: payment.providerPaymentId!,
-        amount: this.formatAmount(refund.amount),
-        currency: payment.currency,
-        reason: refund.reason ?? undefined,
-      });
+      const merchant =
+        await this.razorpayMerchantResolver.resolveForPayment(payment);
+
+      const providerRefund = await this.razorpayService.createRefund(
+        {
+          refundId: refund.id,
+          providerPaymentId: payment.providerPaymentId!,
+          amount: this.formatAmount(refund.amount),
+          currency: payment.currency,
+          reason: refund.reason ?? undefined,
+        },
+        merchant,
+      );
 
       const updatedRefund = await this.prisma.refund.update({
         where: {
@@ -633,15 +642,17 @@ export class RefundsService {
     payload: RazorpayRefundWebhookPayload,
     providerEventId: string,
     eventType: string,
+    hospitalId?: string,
   ) {
     const lookup = this.resolveRefundLookup(payload);
-    let refund = await this.findRefundForWebhook(lookup);
+    let refund = await this.findRefundForWebhook(lookup, hospitalId);
 
     if (!refund && lookup.providerPaymentId) {
       const uncertainCandidates = await this.prisma.refund.findMany({
         where: {
           providerPaymentId: lookup.providerPaymentId,
           status: RefundStatus.SUBMIT_UNCERTAIN,
+          ...(hospitalId ? { hospitalId } : {}),
         },
       });
 
@@ -672,6 +683,38 @@ export class RefundsService {
       return { processed: false, reason: 'refund_not_found' };
     }
 
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: refund.paymentId },
+    });
+
+    if (!payment) {
+      return { processed: false, reason: 'refund_not_found' };
+    }
+
+    if (hospitalId) {
+      if (
+        refund.hospitalId !== hospitalId ||
+        payment.merchantScope !== RazorpayMerchantScope.HOSPITAL
+      ) {
+        await this.auditService.log({
+          action: 'REFUND_WEBHOOK_PROCESSED',
+          entity: 'Refund',
+          entityId: refund.id,
+          hospitalId,
+          branchId: refund.branchId,
+          metadata: {
+            rejected: true,
+            reason: 'merchant_mismatch',
+            providerEventId,
+            eventType,
+          },
+        });
+        return { processed: false, reason: 'merchant_mismatch' };
+      }
+    } else if (payment.merchantScope === RazorpayMerchantScope.HOSPITAL) {
+      return { processed: false, reason: 'refund_not_found' };
+    }
+
     const duplicateResult = await this.prisma.$transaction(async (tx) => {
       try {
         await tx.paymentWebhookEvent.create({
@@ -679,6 +722,8 @@ export class RefundsService {
             provider: PaymentProvider.RAZORPAY,
             providerEventId,
             paymentId: refund.paymentId,
+            hospitalId: payment.hospitalId,
+            razorpayKeyId: payment.razorpayKeyId,
           },
         });
       } catch (error) {
@@ -759,15 +804,19 @@ export class RefundsService {
     };
   }
 
-  private async findRefundForWebhook(lookup: {
-    providerRefundId?: string;
-    providerPaymentId?: string;
-  }): Promise<Refund | null> {
+  private async findRefundForWebhook(
+    lookup: {
+      providerRefundId?: string;
+      providerPaymentId?: string;
+    },
+    hospitalId?: string,
+  ): Promise<Refund | null> {
     if (lookup.providerRefundId) {
       const byRefundId = await this.prisma.refund.findFirst({
         where: {
           provider: PaymentProvider.RAZORPAY,
           providerRefundId: lookup.providerRefundId,
+          ...(hospitalId ? { hospitalId } : {}),
         },
       });
 

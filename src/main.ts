@@ -3,6 +3,7 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { buildCorsOptions } from './common/config/cors.config';
+import { applyHttpSecurityHeaders } from './common/config/http-security-headers.config';
 import { isTrustProxyEnabled } from './common/config/trust-proxy.config';
 import { validateProductionConfig } from './common/config/validate-production-config';
 import { RateLimitExceptionFilter } from './common/rate-limit/rate-limit-exception.filter';
@@ -17,6 +18,8 @@ async function bootstrap() {
   if (isTrustProxyEnabled()) {
     app.set('trust proxy', 1);
   }
+
+  applyHttpSecurityHeaders(app);
 
   app.useGlobalFilters(new RateLimitExceptionFilter());
 

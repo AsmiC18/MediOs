@@ -2,7 +2,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { User, UserStatus } from '@prisma/client';
+import { Prisma, User, UserStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { resolveRefreshExpiresAt } from './auth-token.config';
@@ -244,4 +244,24 @@ export class AuthSessionService {
     });
   }
 
+  async revokeAllActiveSessionsForUser(
+    userId: string,
+    revokeReason: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<number> {
+    const client = tx ?? this.prisma;
+    const now = new Date();
+    const result = await client.authSession.updateMany({
+      where: {
+        userId,
+        revokedAt: null,
+      },
+      data: {
+        revokedAt: now,
+        revokeReason,
+        lastUsedAt: now,
+      },
+    });
+    return result.count;
+  }
 }

@@ -6,6 +6,7 @@ import {
 } from '@prisma/client';
 import { ConflictException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
+import { failIfDatabaseUnavailable } from '../test-support/database-integration-test.util';
 import { IpdAdmissionService } from './ipd-admission.service';
 
 describe('IPD admission concurrency (integration)', () => {
@@ -101,6 +102,7 @@ describe('IPD admission concurrency (integration)', () => {
 
   it('allows only one concurrent ADMITTED admission per patient', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -151,6 +153,7 @@ describe('IPD admission concurrency (integration)', () => {
 
   it('allows readmission after discharge', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -179,6 +182,7 @@ describe('IPD admission concurrency (integration)', () => {
 
   it('allows new admission after cancel', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -207,6 +211,7 @@ describe('IPD admission concurrency (integration)', () => {
 
   it('allows concurrent admissions for different patients', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 

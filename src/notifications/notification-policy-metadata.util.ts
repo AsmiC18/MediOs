@@ -20,6 +20,7 @@ import { NotificationPolicyMetadata } from './notification-policy.types';
 const UNKNOWN_DEFAULT: NotificationPolicyMetadata = {
   kind: 'unknown',
   requiresPatientWhatsAppPreference: false,
+  requiresPatientEmailPreference: false,
   requiresAppointmentValidation: false,
 };
 
@@ -27,76 +28,91 @@ const POLICY_BY_CATEGORY: Record<string, NotificationPolicyMetadata> = {
   [APPOINTMENT_BOOKED_CATEGORY]: {
     kind: 'transactional',
     requiresPatientWhatsAppPreference: true,
+    requiresPatientEmailPreference: true,
     requiresAppointmentValidation: false,
   },
   [APPOINTMENT_REMINDER_48H_CATEGORY]: {
     kind: 'reminder',
     requiresPatientWhatsAppPreference: true,
+    requiresPatientEmailPreference: true,
     requiresAppointmentValidation: true,
   },
   [APPOINTMENT_REMINDER_24H_CATEGORY]: {
     kind: 'reminder',
     requiresPatientWhatsAppPreference: true,
+    requiresPatientEmailPreference: true,
     requiresAppointmentValidation: true,
   },
   [APPOINTMENT_REMINDER_1H_CATEGORY]: {
     kind: 'reminder',
     requiresPatientWhatsAppPreference: true,
+    requiresPatientEmailPreference: true,
     requiresAppointmentValidation: true,
   },
   [APPOINTMENT_CANCELLED_CATEGORY]: {
     kind: 'transactional',
     requiresPatientWhatsAppPreference: true,
+    requiresPatientEmailPreference: true,
     requiresAppointmentValidation: false,
   },
   [APPOINTMENT_RESCHEDULED_CATEGORY]: {
     kind: 'transactional',
     requiresPatientWhatsAppPreference: true,
+    requiresPatientEmailPreference: true,
     requiresAppointmentValidation: false,
   },
   [EMERGENCY_VISIT_ESCALATED_CATEGORY]: {
     kind: 'unknown',
     requiresPatientWhatsAppPreference: false,
+    requiresPatientEmailPreference: false,
     requiresAppointmentValidation: false,
   },
   [PHARMACY_LOW_STOCK_CATEGORY]: {
     kind: 'unknown',
     requiresPatientWhatsAppPreference: false,
+    requiresPatientEmailPreference: false,
     requiresAppointmentValidation: false,
   },
   [PHARMACY_BATCH_EXPIRED_CATEGORY]: {
     kind: 'unknown',
     requiresPatientWhatsAppPreference: false,
+    requiresPatientEmailPreference: false,
     requiresAppointmentValidation: false,
   },
   [PHARMACY_BATCH_EXPIRING_CATEGORY]: {
     kind: 'unknown',
     requiresPatientWhatsAppPreference: false,
+    requiresPatientEmailPreference: false,
     requiresAppointmentValidation: false,
   },
   [DIAGNOSTIC_ORDER_COMPLETED_CATEGORY]: {
     kind: 'unknown',
     requiresPatientWhatsAppPreference: false,
+    requiresPatientEmailPreference: false,
     requiresAppointmentValidation: false,
   },
   [CLINICAL_PRESCRIPTION_CREATED_CATEGORY]: {
     kind: 'transactional',
     requiresPatientWhatsAppPreference: true,
+    requiresPatientEmailPreference: true,
     requiresAppointmentValidation: false,
   },
   [PATIENT_NPS_REQUEST_CATEGORY]: {
     kind: 'transactional',
     requiresPatientWhatsAppPreference: true,
+    requiresPatientEmailPreference: true,
     requiresAppointmentValidation: false,
   },
   [PATIENT_ENGAGEMENT_FOLLOW_UP_CATEGORY]: {
     kind: 'transactional',
     requiresPatientWhatsAppPreference: true,
+    requiresPatientEmailPreference: true,
     requiresAppointmentValidation: false,
   },
   [PATIENT_WINBACK_REQUESTED_CATEGORY]: {
     kind: 'transactional',
     requiresPatientWhatsAppPreference: true,
+    requiresPatientEmailPreference: true,
     requiresAppointmentValidation: false,
   },
 };

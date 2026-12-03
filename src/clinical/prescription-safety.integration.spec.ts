@@ -148,6 +148,7 @@ describe('Prescription safety (integration)', () => {
 
   it('creates free-text prescription with safety evaluation persisted', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -193,6 +194,7 @@ describe('Prescription safety (integration)', () => {
 
   it('blocks prescription when interaction checker unavailable and policy is BLOCK', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -215,6 +217,7 @@ describe('Prescription safety (integration)', () => {
 
   it('allows override when interaction checker unavailable and policy is BLOCK', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -255,6 +258,7 @@ describe('Prescription safety (integration)', () => {
 
   it('blocks structured allergy match when hospital policy is BLOCK', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -295,6 +299,7 @@ describe('Prescription safety (integration)', () => {
 
   it('allows override with permission and persists override audit', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -351,6 +356,7 @@ describe('Prescription safety (integration)', () => {
 
   it('rejects wrong-hospital clinical drug', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 
@@ -376,6 +382,7 @@ describe('Prescription safety (integration)', () => {
 
   it('reports structural duplicate clinicalDrugId lines as INFO findings', async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
 

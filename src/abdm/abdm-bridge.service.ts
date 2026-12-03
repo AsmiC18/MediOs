@@ -25,6 +25,8 @@ export class AbdmBridgeService {
       };
     }
 
+    this.environmentService.assertLiveOperationsAllowed?.();
+
     const accessToken = await this.sessionService.getAccessToken();
     const gatewayBaseUrl = this.environmentService.getGatewayBaseUrl();
     const url = `${gatewayBaseUrl}/api/hiecm/gateway/v3/bridge/url`;
@@ -63,6 +65,8 @@ export class AbdmBridgeService {
         services: [],
       };
     }
+
+    this.environmentService.assertLiveOperationsAllowed?.();
 
     const accessToken = await this.sessionService.getAccessToken();
     const gatewayBaseUrl = this.environmentService.getGatewayBaseUrl();

@@ -11,6 +11,25 @@ export function startOfUtcDay(date: Date = new Date()): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
+export function requireBatchSellingPrice(batch: {
+  batchNumber?: string;
+  sellingPrice: { toString(): string } | null | undefined;
+}): number {
+  if (batch.sellingPrice == null) {
+    const label = batch.batchNumber ? `Batch ${batch.batchNumber}` : 'Batch';
+    throw new BadRequestException(`${label} has no selling price`);
+  }
+
+  const value = Number(batch.sellingPrice);
+  if (!Number.isFinite(value)) {
+    throw new BadRequestException(
+      `Batch ${batch.batchNumber ?? ''} has an invalid selling price`.trim(),
+    );
+  }
+
+  return value;
+}
+
 export function assertBatchNotExpired(batch: PharmacyBatch, asOf: Date = new Date()): void {
   const today = startOfUtcDay(asOf);
   const expiryDay = startOfUtcDay(batch.expiryDate);
@@ -46,7 +65,7 @@ export function allocateFefoBatches(
     allocations.push({
       batchId: batch.id,
       quantity: take,
-      unitPrice: batch.sellingPrice ? Number(batch.sellingPrice) : 0,
+      unitPrice: requireBatchSellingPrice(batch),
     });
     remaining -= take;
   }
@@ -73,9 +92,9 @@ export async function findEligibleBatches(
     product: { isActive: true },
   };
 
-  if (input.branchId) {
-    where.OR = [{ branchId: input.branchId }, { branchId: null }];
-  }
+  // Exact branch only. A null branchId must not pull another branch's stock,
+  // and a selected branch must not consume unassigned or other-branch batches.
+  where.branchId = input.branchId ?? null;
 
   return tx.pharmacyBatch.findMany({
     where,

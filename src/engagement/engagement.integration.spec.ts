@@ -21,7 +21,7 @@ import { JobService } from '../jobs/job.service';
 import { JOB_TYPES } from '../jobs/job-types.constants';
 import { DomainEventOutboxService } from '../notifications/domain-event-outbox.service';
 import { PatientNotificationPreferenceService } from '../notifications/patient-notification-preference.service';
-import { bootstrapHospitalEnterprisePlan } from '../plans/plan-bootstrap.util';
+import { bootstrapHospitalGrowthPlan } from '../plans/plan-bootstrap.util';
 import { FeatureGateService } from '../plans/feature-gate.service';
 import { FeatureKey } from '../plans/feature-keys';
 import { PatientsService } from '../patients/patients.service';
@@ -122,13 +122,13 @@ describe('Patient engagement integration', () => {
       data: { name: `ENG ${runId}`, code: `ENG-${runId}` },
     });
     hospitalId = hospital.id;
-    await bootstrapHospitalEnterprisePlan(prisma, hospitalId);
+    await bootstrapHospitalGrowthPlan(prisma, hospitalId);
 
     const otherHospital = await prisma.hospital.create({
       data: { name: `ENGO ${runId}`, code: `ENGO-${runId}` },
     });
     otherHospitalId = otherHospital.id;
-    await bootstrapHospitalEnterprisePlan(prisma, otherHospitalId);
+    await bootstrapHospitalGrowthPlan(prisma, otherHospitalId);
 
     branchA = (
       await prisma.branch.create({
@@ -211,6 +211,7 @@ describe('Patient engagement integration', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

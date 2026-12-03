@@ -20,6 +20,7 @@ import {
   UnconfiguredRazorpayCheckoutAdapter,
 } from './razorpay-checkout.adapter';
 import { BillingReconciliationServicesModule } from './billing-reconciliation-services.module';
+import { RazorpayMerchantModule } from './razorpay-merchant.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { BillingReconciliationServicesModule } from './billing-reconciliation-se
     AuditModule,
     ReportsBillingHookModule,
     BillingReconciliationServicesModule,
+    RazorpayMerchantModule,
   ],
   controllers: [
     BillingController,

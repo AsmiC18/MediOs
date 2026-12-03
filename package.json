@@ -19,6 +19,10 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
+    "test:security:phase2": "node src/test-support/tenant-isolation/run-tenant-isolation-jest.mjs",
+    "test:security:phase3": "node test/run-tenant-isolation-http-e2e.mjs",
+    "test:security:phase6": "npx jest --config ./test/jest-e2e.json --testPathPatterns=tenant-isolation-http-admin-rbac --runInBand",
+    "test:security:all": "node test/run-phase4-security.mjs",
     "audit:staff-routes": "node --require ts-node/register/transpile-only scripts/audit-staff-route-authorization.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
@@ -40,6 +44,7 @@
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "helmet": "^8.3.0",
     "luxon": "~3.7.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
@@ -96,6 +101,8 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node",
+    "globalSetup": "<rootDir>/../test/jest-global-setup.ts",
+    "setupFilesAfterEnv": ["<rootDir>/test-support/jest-database-integration.setup.ts"],
     "testTimeout": 30000
   }
 }

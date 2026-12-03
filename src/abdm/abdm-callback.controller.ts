@@ -6,7 +6,10 @@ import {
   HttpStatus,
   Post,
   UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
+import { WebhookRateLimit } from '../common/rate-limit/webhook-rate-limit.decorator';
+import { WebhookRateLimitGuard } from '../common/rate-limit/webhook-rate-limit.guard';
 import { AbdmCallbackAuthenticationService } from './abdm-callback-authentication.service';
 import { AbdmCallbackService } from './abdm-callback.service';
 import { AbdmEnvironmentService } from './abdm-environment.service';
@@ -21,6 +24,8 @@ export class AbdmCallbackController {
 
   @Post('on-generate-token')
   @HttpCode(HttpStatus.OK)
+  @UseGuards(WebhookRateLimitGuard)
+  @WebhookRateLimit('abdm')
   async onGenerateToken(
     @Body() body: unknown,
     @Headers('authorization') authorization?: string,

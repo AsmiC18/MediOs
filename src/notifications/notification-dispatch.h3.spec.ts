@@ -59,6 +59,7 @@ describe('Notification dispatch H3 WhatsApp channel boundary', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     if (createdHospitalIds.length > 0) {
@@ -100,6 +101,7 @@ describe('Notification dispatch H3 WhatsApp channel boundary', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();

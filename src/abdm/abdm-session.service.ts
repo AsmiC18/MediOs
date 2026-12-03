@@ -46,6 +46,8 @@ export class AbdmSessionService {
       return this.cache.accessToken;
     }
 
+    this.environmentService.assertLiveOperationsAllowed?.();
+
     const credentials = this.environmentService.getClientCredentials();
     const gatewayBaseUrl = this.environmentService.getGatewayBaseUrl();
     const url = `${gatewayBaseUrl}/api/hiecm/gateway/v3/sessions`;

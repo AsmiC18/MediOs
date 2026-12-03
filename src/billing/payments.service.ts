@@ -12,6 +12,7 @@ import {
   PaymentProvider,
   PaymentStatus,
   Prisma,
+  RazorpayMerchantScope,
 } from '@prisma/client';
 import { InvoiceSplitPayerService } from './invoice-split-payer.service';
 import { AuditService } from '../audit/audit.service';
@@ -24,6 +25,7 @@ import {
 import { resolvePrivacyAuditUserId } from '../privacy/patient-privacy-access.util';
 import { PAYMENT_RECONCILIATION_RESOLVABLE_STATUSES } from './payment-reconciliation.types';
 import { RazorpayError } from './razorpay.errors';
+import { RazorpayMerchantResolver } from './razorpay-merchant.resolver';
 import { RazorpayService } from './razorpay.service';
 import { roundMoney, toDecimal } from './utils/money.util';
 import { verifyRazorpayWebhookSignature } from './utils/webhook-signature.util';
@@ -73,6 +75,7 @@ export class PaymentsService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly razorpayService: RazorpayService,
+    private readonly razorpayMerchantResolver: RazorpayMerchantResolver,
     private readonly refundsService: RefundsService,
     private readonly invoiceSplitPayerService: InvoiceSplitPayerService,
   ) {}
@@ -147,27 +150,12 @@ export class PaymentsService {
     return reason.slice(0, 500);
   }
 
-  private extractProviderEventId(
-    payload: RazorpayWebhookPayload,
-    fallbackSignature: string,
-  ): string {
-    if (payload.id) {
-      return payload.id;
+  private extractProviderEventId(payload: RazorpayWebhookPayload): string {
+    if (payload.id?.trim()) {
+      return payload.id.trim();
     }
 
-    const paymentId = payload.payload?.payment?.entity?.id;
-    const refundId = payload.payload?.refund?.entity?.id;
-    const event = payload.event ?? 'unknown';
-
-    if (refundId) {
-      return `${event}:${refundId}`;
-    }
-
-    if (paymentId) {
-      return `${event}:${paymentId}`;
-    }
-
-    return `${event}:${fallbackSignature.slice(0, 32)}`;
+    throw new BadRequestException('Missing Razorpay webhook event id');
   }
 
   private resolvePaymentLookup(payload: RazorpayWebhookPayload): {
@@ -272,12 +260,19 @@ export class PaymentsService {
     );
 
     try {
-      const link = await this.razorpayService.createPaymentLink({
-        paymentId: payment.id,
-        invoiceNumber: invoice.invoiceNumber,
-        amount: this.formatAmount(amount),
-        currency: invoice.currency,
-      });
+      const merchant = await this.razorpayMerchantResolver.resolveForNewPayment(
+        user.hospitalId,
+      );
+
+      const link = await this.razorpayService.createPaymentLink(
+        {
+          paymentId: payment.id,
+          invoiceNumber: invoice.invoiceNumber,
+          amount: this.formatAmount(amount),
+          currency: invoice.currency,
+        },
+        merchant,
+      );
 
       const updatedPayment = await this.prisma.payment.update({
         where: {
@@ -286,6 +281,8 @@ export class PaymentsService {
         data: {
           status: PaymentStatus.PENDING,
           providerPaymentLinkId: link.providerPaymentLinkId,
+          merchantScope: merchant.scope,
+          razorpayKeyId: merchant.keyId,
         },
       });
 
@@ -378,15 +375,21 @@ export class PaymentsService {
     return this.findOwnedPayment(user, paymentId);
   }
 
-  async handleRazorpayWebhook(rawBody: Buffer, signature: string | undefined) {
-    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  async handleRazorpayWebhook(
+    rawBody: Buffer,
+    signature: string | undefined,
+    options: { hospitalId?: string; skipSignatureVerify?: boolean } = {},
+  ) {
+    if (!options.skipSignatureVerify) {
+      const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
 
-    if (!webhookSecret) {
-      throw new BadRequestException('Razorpay webhook is not configured');
-    }
+      if (!webhookSecret) {
+        throw new BadRequestException('Razorpay webhook is not configured');
+      }
 
-    if (!verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret)) {
-      throw new UnauthorizedException('Invalid Razorpay webhook signature');
+      if (!verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret)) {
+        throw new UnauthorizedException('Invalid Razorpay webhook signature');
+      }
     }
 
     let payload: RazorpayWebhookPayload;
@@ -403,23 +406,45 @@ export class PaymentsService {
       throw new BadRequestException('Missing Razorpay webhook event type');
     }
 
-    const providerEventId = this.extractProviderEventId(
-      payload,
-      signature ?? 'unsigned',
-    );
+    const providerEventId = this.extractProviderEventId(payload);
 
     if (REFUND_EVENTS.has(eventType)) {
       return this.refundsService.processRefundWebhook(
         payload,
         providerEventId,
         eventType,
+        options.hospitalId,
       );
     }
 
     const lookup = this.resolvePaymentLookup(payload);
-    const payment = await this.findPaymentForWebhook(lookup);
+    const payment = await this.findPaymentForWebhook(lookup, options.hospitalId);
 
     if (!payment) {
+      return { processed: false, reason: 'payment_not_found' };
+    }
+
+    if (options.hospitalId) {
+      if (
+        payment.hospitalId !== options.hospitalId ||
+        payment.merchantScope !== RazorpayMerchantScope.HOSPITAL
+      ) {
+        await this.auditService.log({
+          action: 'PAYMENT_WEBHOOK_PROCESSED',
+          entity: 'Payment',
+          entityId: payment.id,
+          hospitalId: options.hospitalId,
+          branchId: payment.branchId,
+          metadata: {
+            rejected: true,
+            reason: 'merchant_mismatch',
+            providerEventId,
+            eventType,
+          },
+        });
+        return { processed: false, reason: 'merchant_mismatch' };
+      }
+    } else if (payment.merchantScope === RazorpayMerchantScope.HOSPITAL) {
       return { processed: false, reason: 'payment_not_found' };
     }
 
@@ -430,6 +455,8 @@ export class PaymentsService {
             provider: PaymentProvider.RAZORPAY,
             providerEventId,
             paymentId: payment.id,
+            hospitalId: payment.hospitalId,
+            razorpayKeyId: payment.razorpayKeyId,
           },
         });
       } catch (error) {
@@ -517,16 +544,22 @@ export class PaymentsService {
     };
   }
 
-  private async findPaymentForWebhook(lookup: {
-    paymentId?: string;
-    providerPaymentLinkId?: string;
-    providerPaymentId?: string;
-    providerOrderId?: string;
-  }): Promise<Payment | null> {
+  private async findPaymentForWebhook(
+    lookup: {
+      paymentId?: string;
+      providerPaymentLinkId?: string;
+      providerPaymentId?: string;
+      providerOrderId?: string;
+    },
+    hospitalId?: string,
+  ): Promise<Payment | null> {
+    const hospitalFilter = hospitalId ? { hospitalId } : {};
+
     if (lookup.paymentId) {
-      const byReference = await this.prisma.payment.findUnique({
+      const byReference = await this.prisma.payment.findFirst({
         where: {
           id: lookup.paymentId,
+          ...hospitalFilter,
         },
       });
 
@@ -540,6 +573,7 @@ export class PaymentsService {
         where: {
           provider: PaymentProvider.RAZORPAY,
           providerPaymentLinkId: lookup.providerPaymentLinkId,
+          ...hospitalFilter,
         },
       });
 
@@ -553,6 +587,7 @@ export class PaymentsService {
         where: {
           provider: PaymentProvider.RAZORPAY,
           providerPaymentId: lookup.providerPaymentId,
+          ...hospitalFilter,
         },
       });
       if (byProviderPayment) {
@@ -565,6 +600,7 @@ export class PaymentsService {
         where: {
           provider: PaymentProvider.RAZORPAY,
           providerOrderId: lookup.providerOrderId,
+          ...hospitalFilter,
         },
       });
     }

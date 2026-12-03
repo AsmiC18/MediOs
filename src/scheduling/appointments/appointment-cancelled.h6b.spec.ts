@@ -10,10 +10,7 @@ import { AuditService } from '../../audit/audit.service';
 import { JobService } from '../../jobs/job.service';
 import { JOB_TYPES } from '../../jobs/job-types.constants';
 import { DomainEventOutboxService } from '../../notifications/domain-event-outbox.service';
-import {
-  NOTIFICATION_CHANNEL_WHATSAPP,
-  NOTIFICATION_WHATSAPP_SKIP_REASON_CHANNEL_NOT_CONFIGURED,
-} from '../../notifications/notification.constants';
+import { NOTIFICATION_CHANNEL_EMAIL } from '../../notifications/notification.constants';
 import { instantiateNotificationDispatchJobHandler } from '../../notifications/notification-dispatch.handler.test-util';
 import { NotificationPolicyService } from '../../notifications/notification-policy.service';
 import { NotificationService } from '../../notifications/notification.service';
@@ -46,11 +43,17 @@ describe('Appointment cancelled H6-B producer', () => {
     prisma as never,
     preferenceService,
   );
+  const mockEmailSend = jest.fn(async () => ({
+    outcome: 'sent' as const,
+    providerMessageId: 'msg-h6b',
+  }));
+
   const dispatchHandler = instantiateNotificationDispatchJobHandler({
     prisma,
     outboxService,
     notificationService,
     policyService,
+    emailProvider: { send: mockEmailSend },
   });
 
   let appointmentsService: AppointmentsService;
@@ -84,6 +87,7 @@ describe('Appointment cancelled H6-B producer', () => {
 
   afterAll(async () => {
     if (!dbAvailable) {
+      failIfDatabaseUnavailable(dbAvailable);
       return;
     }
     if (createdHospitalIds.length > 0) {
@@ -158,6 +162,7 @@ describe('Appointment cancelled H6-B producer', () => {
   const itWithDb = (name: string, fn: () => Promise<void>) => {
     it(name, async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await fn();
@@ -188,6 +193,7 @@ describe('Appointment cancelled H6-B producer', () => {
         hospitalId: hospital.id,
         branchId: branch.id,
         phone: `8${runId.replace(/\D/g, '').slice(0, 9)}${suffix}`.slice(0, 15),
+        email: `h6b-${runId}-${suffix}@example.com`,
         firstName: 'H6B',
       },
     });
@@ -265,7 +271,7 @@ describe('Appointment cancelled H6-B producer', () => {
     expect(payload.hospitalId).toBe(created.hospitalId);
     expect(payload.branchId).toBe(created.branchId);
     expect(payload.scheduledAt).toBe(startAt);
-    expect(payload.channel).toBe(NOTIFICATION_CHANNEL_WHATSAPP);
+    expect(payload.channel).toBe(NOTIFICATION_CHANNEL_EMAIL);
     expect(typeof payload.text).toBe('string');
     expect(String(payload.text)).toContain('cancelled');
     expect(JSON.stringify(payload)).not.toMatch(/password|jwt|accessToken/i);
@@ -457,15 +463,12 @@ describe('Appointment cancelled H6-B producer', () => {
       where: { hospitalId: ctx.hospital.id, outboxId: outbox.id },
     });
     expect(notification.category).toBe(APPOINTMENT_CANCELLED_CATEGORY);
-    expect(notification.status).toBe(NotificationStatus.SKIPPED);
-    expect(notification.lastError).toBe(
-      NOTIFICATION_WHATSAPP_SKIP_REASON_CHANNEL_NOT_CONFIGURED,
-    );
+    expect(notification.status).toBe(NotificationStatus.DISPATCHED);
   });
 
-  itWithDb('policy skips cancellation when patient opted out of WhatsApp transactional', async () => {
+  itWithDb('policy skips cancellation when patient opted out of email transactional', async () => {
     const ctx = await seedSchedulingContext('pol-skip');
-    const pref = await preferenceService.upsertWhatsAppTransactionalEnabled(
+    const pref = await preferenceService.upsertEmailTransactionalEnabled(
       ctx.hospital.id,
       ctx.patient.id,
       false,
@@ -498,7 +501,7 @@ describe('Appointment cancelled H6-B producer', () => {
     });
     expect(notification.status).toBe(NotificationStatus.SKIPPED);
     expect(notification.lastError).toBe(
-      NOTIFICATION_POLICY_SKIP_REASON.PATIENT_WHATSAPP_OPTED_OUT,
+      NOTIFICATION_POLICY_SKIP_REASON.PATIENT_EMAIL_OPTED_OUT,
     );
 
     const messages = await prisma.whatsAppMessage.findMany({
@@ -507,7 +510,7 @@ describe('Appointment cancelled H6-B producer', () => {
     expect(messages).toHaveLength(0);
   });
 
-  itWithDb('runs full cancel pipeline with whatsapp channel SKIPPED and no send jobs', async () => {
+  itWithDb('runs full cancel pipeline with email dispatch', async () => {
     const ctx = await seedSchedulingContext('pipeline');
     const created = await createScheduledAppointment(ctx);
     await appointmentsService.cancel(hospitalUser, created.id);
@@ -533,12 +536,9 @@ describe('Appointment cancelled H6-B producer', () => {
     const notification = await prisma.notification.findFirstOrThrow({
       where: { hospitalId: ctx.hospital.id, outboxId: outbox.id },
     });
-    expect(notification.channel).toBe(NOTIFICATION_CHANNEL_WHATSAPP);
+    expect(notification.channel).toBe(NOTIFICATION_CHANNEL_EMAIL);
     expect(notification.patientId).toBe(created.patientId);
-    expect(notification.status).toBe(NotificationStatus.SKIPPED);
-    expect(notification.lastError).toBe(
-      NOTIFICATION_WHATSAPP_SKIP_REASON_CHANNEL_NOT_CONFIGURED,
-    );
+    expect(notification.status).toBe(NotificationStatus.DISPATCHED);
 
     const messages = await prisma.whatsAppMessage.findMany({
       where: { sourceNotificationId: notification.id },

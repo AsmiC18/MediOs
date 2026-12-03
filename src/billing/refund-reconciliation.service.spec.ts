@@ -75,6 +75,15 @@ describe('RefundReconciliationService', () => {
         prisma as never,
         auditService as never,
         reader as never,
+        {
+          resolveForPayment: jest.fn().mockResolvedValue({
+            scope: 'PLATFORM',
+            hospitalId: null,
+            keyId: 'rzp_test',
+            keySecret: 'secret',
+            credentialId: null,
+          }),
+        } as never,
       );
     });
 
@@ -518,6 +527,7 @@ describe('RefundReconciliationService', () => {
 
     afterAll(async () => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       await prisma.refund.deleteMany({ where: { hospitalId: testHospitalId } });
@@ -531,6 +541,7 @@ describe('RefundReconciliationService', () => {
 
     beforeEach(() => {
       if (!dbAvailable) {
+        failIfDatabaseUnavailable(dbAvailable);
         return;
       }
       reader = {
@@ -544,12 +555,22 @@ describe('RefundReconciliationService', () => {
         prisma as never,
         new AuditService(prisma as never),
         reader,
+        {
+          resolveForPayment: jest.fn().mockResolvedValue({
+            scope: 'PLATFORM',
+            hospitalId: null,
+            keyId: 'rzp_test',
+            keySecret: 'secret',
+            credentialId: null,
+          }),
+        } as never,
       );
     });
 
     const itWithDb = (name: string, fn: () => Promise<void>) => {
       it(name, async () => {
         if (!dbAvailable) {
+          failIfDatabaseUnavailable(dbAvailable);
           return;
         }
         await fn();

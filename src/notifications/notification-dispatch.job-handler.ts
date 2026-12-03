@@ -205,6 +205,35 @@ export class NotificationDispatchJobHandler {
     }
 
     if (notification.channel === NOTIFICATION_CHANNEL_EMAIL) {
+      const emailPolicy = await this.notificationPolicyService.evaluate(
+        notification,
+        {
+          jobId: job.id,
+          workerId: workerContext.workerId,
+        },
+      );
+
+      if (emailPolicy.action === 'SKIP') {
+        await this.notificationService.markSkipped(
+          notification.id,
+          notification.hospitalId,
+          emailPolicy.reasonCode,
+        );
+
+        this.logger.log(
+          JSON.stringify({
+            event: 'notification_policy_skipped',
+            reason: emailPolicy.reasonCode,
+            jobId: job.id,
+            notificationId: notification.id,
+            hospitalId: job.hospitalId,
+            category: notification.category,
+            channel: notification.channel,
+          }),
+        );
+        return;
+      }
+
       await this.emailNotificationAdapter.dispatch(notification, {
         jobId: job.id,
         workerId: workerContext.workerId,

@@ -2,11 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { resolveJwtSecret } from '../../common/config/jwt.config';
-import { StaffJwtPayload, toStaffJwtUser } from '../staff-jwt-payload.util';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { StaffJwtPayload, StaffJwtUser } from '../staff-jwt-payload.util';
+import { loadStaffJwtUserFromDatabase } from '../staff-jwt-validation.util';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor() {
+  constructor(private readonly prisma: PrismaService) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
@@ -14,7 +16,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: StaffJwtPayload) {
-    return toStaffJwtUser(payload);
+  async validate(payload: StaffJwtPayload): Promise<StaffJwtUser> {
+    return loadStaffJwtUserFromDatabase(this.prisma, payload);
   }
 }
