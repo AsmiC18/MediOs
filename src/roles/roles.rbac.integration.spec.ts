@@ -17,6 +17,7 @@ import {
   ROLE_UPDATED,
   USER_ROLE_ASSIGNED,
 } from './role-audit.actions';
+import { GLOBAL_PERMISSION_CATALOGUE } from './permission-catalogue';
 import { bootstrapHospitalRoleCatalogue } from './role-bootstrap.util';
 import { DEFAULT_ROLE_TEMPLATES } from './role-templates';
 import { RolesService } from './roles.service';
@@ -254,7 +255,18 @@ describe('RBAC role management integration', () => {
 
   itWithDb('permission catalogue and atomic replacement', async () => {
     const catalogue = await rolesService.listPermissions();
-    expect(catalogue.length).toBeGreaterThan(40);
+    expect(catalogue.length).toBeGreaterThanOrEqual(
+      GLOBAL_PERMISSION_CATALOGUE.length,
+    );
+    const catalogueNames = new Set(catalogue.map((p) => p.name));
+    for (const required of [
+      'opd:read',
+      'notifications:delivery:manage',
+      'roles:manage',
+      'patients:read',
+    ]) {
+      expect(catalogueNames.has(required)).toBe(true);
+    }
 
     const targetRole = (
       await rolesService.createRole(adminActor(), {

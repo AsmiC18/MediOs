@@ -17,6 +17,7 @@ import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { JobService } from '../jobs/job.service';
 import { JOB_TYPES } from '../jobs/job-types.constants';
 import { NotificationEmailResendService } from './notification-email-resend.service';
+import { GLOBAL_PERMISSION_CATALOGUE } from '../roles/permission-catalogue';
 import { NOTIFICATION_CHANNEL_EMAIL } from './notification.constants';
 
 class ResendEmailPermissionProbes {
@@ -175,8 +176,16 @@ describe('Notification email resend integration', () => {
   }
 
   async function grant(roleId: string, permissionName: string) {
-    const permission = await prisma.permission.findUniqueOrThrow({
+    const catalogueEntry = GLOBAL_PERMISSION_CATALOGUE.find(
+      (entry) => entry.name === permissionName,
+    );
+    const permission = await prisma.permission.upsert({
       where: { name: permissionName },
+      update: {},
+      create: {
+        name: permissionName,
+        description: catalogueEntry?.description ?? permissionName,
+      },
     });
     await prisma.rolePermission.upsert({
       where: {

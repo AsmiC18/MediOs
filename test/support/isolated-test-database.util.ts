@@ -6,8 +6,65 @@ import {
 
 export const ISOLATED_E2E_DATABASE_NAME = 'medios_test';
 
+const INTEGRATION_TEST_DATABASE_BLOCKLIST = new Set(['medios']);
+
+export class ApprovedTestDatabaseConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ApprovedTestDatabaseConfigError';
+  }
+}
+
 export function isIsolatedE2eDatabaseName(name: string): boolean {
   return name === ISOLATED_E2E_DATABASE_NAME;
+}
+
+/**
+ * Fail-closed URL check for integration/Jest writes. Reports database name only — never the connection URL.
+ */
+export function assertApprovedTestDatabaseConfiguredUrl(
+  databaseUrl: string | undefined,
+): string {
+  const trimmed = databaseUrl?.trim();
+  if (!trimmed) {
+    throw new ApprovedTestDatabaseConfigError(
+      'DATABASE_URL must be set before modifying the test database.',
+    );
+  }
+
+  const databaseName = databaseNameFromUrl(trimmed);
+  if (!databaseName) {
+    throw new ApprovedTestDatabaseConfigError(
+      'DATABASE_URL is not a valid PostgreSQL connection string (missing database name).',
+    );
+  }
+
+  if (INTEGRATION_TEST_DATABASE_BLOCKLIST.has(databaseName)) {
+    throw new ApprovedTestDatabaseConfigError(
+      `DATABASE_URL must not target the development database "${databaseName}". Use "${ISOLATED_E2E_DATABASE_NAME}" only.`,
+    );
+  }
+
+  if (!isIsolatedE2eDatabaseName(databaseName)) {
+    throw new ApprovedTestDatabaseConfigError(
+      `DATABASE_URL must name database "${ISOLATED_E2E_DATABASE_NAME}" (configured name: "${databaseName}").`,
+    );
+  }
+
+  return trimmed;
+}
+
+/** Verifies configured URL and live PostgreSQL `current_database()` are the approved test DB. */
+export async function assertApprovedTestDatabaseActive(
+  databaseUrl: string,
+): Promise<void> {
+  const evidence = await collectIsolatedDatabaseEvidence(databaseUrl);
+  if (!evidence.isolated) {
+    throw new ApprovedTestDatabaseConfigError(
+      evidence.reason ||
+        `Refusing to modify non-test database (expected "${ISOLATED_E2E_DATABASE_NAME}").`,
+    );
+  }
 }
 
 export function resolveConfiguredDatabaseUrl(): string {
