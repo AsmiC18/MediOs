@@ -14,14 +14,16 @@ import { AuditModule } from '../src/audit/audit.module';
 import { AuthModule } from '../src/auth/auth.module';
 import { CommonModule } from '../src/common/common.module';
 import { PlansModule } from '../src/plans/plans.module';
-import {
-  authorizationHeader,
-  StaffHttpAuthUser,
-} from './support/staff-auth-http.util';
+import { StaffHttpAuthUser } from './support/staff-auth-http.util';
 import {
   collectIsolatedDatabaseEvidence,
   IsolatedDatabaseEvidence,
 } from './support/isolated-test-database.util';
+import {
+  ensureActiveStaffAuthSession,
+  ensureStaffAuthorizationHeader,
+  StaffSessionIdMap,
+} from './support/tenant-staff-auth-sessions.util';
 
 @Module({
   imports: [
@@ -55,11 +57,12 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
   let allowedRoleId: string;
   let deniedUserId: string;
   let allowedUserId: string;
+  let staffSessionIds: StaffSessionIdMap = new Map();
 
   const MOCK_HFR_ID = 'IN3410000261';
   const MOCK_ABHA_NUMBER = '12345678901234';
 
-  const deniedActor = (): StaffHttpAuthUser => ({
+  const deniedActor = (): Omit<StaffHttpAuthUser, 'sid'> => ({
     sub: deniedUserId,
     hospitalId,
     branchId: null,
@@ -67,7 +70,7 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
     role: 'ABDM_DENIED',
   });
 
-  const allowedActor = (): StaffHttpAuthUser => ({
+  const allowedActor = (): Omit<StaffHttpAuthUser, 'sid'> => ({
     sub: allowedUserId,
     hospitalId,
     branchId: null,
@@ -159,6 +162,20 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
       })
     ).id;
     createdUserIds.push(allowedUserId);
+
+    staffSessionIds = new Map();
+    await ensureActiveStaffAuthSession(prisma, staffSessionIds, {
+      sub: deniedUserId,
+      hospitalId,
+      branchId: null,
+      roleId: deniedRoleId,
+    });
+    await ensureActiveStaffAuthSession(prisma, staffSessionIds, {
+      sub: allowedUserId,
+      hospitalId,
+      branchId: null,
+      roleId: allowedRoleId,
+    });
 
     const patient = await prisma.patient.create({
       data: {
@@ -263,6 +280,10 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
     }
   }
 
+  async function authHeader(user: Omit<StaffHttpAuthUser, 'sid'>) {
+    return ensureStaffAuthorizationHeader(prisma, staffSessionIds, user);
+  }
+
   async function grant(roleId: string, permissionName: string) {
     const permission = await prisma.permission.findUniqueOrThrow({
       where: { name: permissionName },
@@ -309,7 +330,7 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
     async () => {
       await request(app.getHttpServer())
         .get('/abdm/environment')
-        .set(authorizationHeader(deniedActor()))
+        .set(await authHeader(deniedActor()))
         .expect(403)
         .expect((response) => {
           expect(response.body.message).toBe('Insufficient permissions');
@@ -320,7 +341,7 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
   itWithIsolatedDb('GET /abdm/environment reports sandbox mock mode', async () => {
     const response = await request(app.getHttpServer())
       .get('/abdm/environment')
-      .set(authorizationHeader(allowedActor()))
+      .set(await authHeader(allowedActor()))
       .expect(200);
 
     expect(response.body).toEqual(
@@ -339,7 +360,7 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
   itWithIsolatedDb('GET and PATCH /abdm/config persist hospital-scoped settings', async () => {
     const baseline = await request(app.getHttpServer())
       .get('/abdm/config')
-      .set(authorizationHeader(allowedActor()))
+      .set(await authHeader(allowedActor()))
       .expect(200);
 
     expect(baseline.body.hospitalId).toBe(hospitalId);
@@ -348,7 +369,7 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
     const hipId = `HIP-E2E-${runId.slice(0, 6)}`;
     await request(app.getHttpServer())
       .patch('/abdm/config')
-      .set(authorizationHeader(allowedActor()))
+      .set(await authHeader(allowedActor()))
       .send({
         hipId,
         hfrStatus: 'PENDING',
@@ -363,7 +384,7 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
 
     const after = await request(app.getHttpServer())
       .get('/abdm/config')
-      .set(authorizationHeader(allowedActor()))
+      .set(await authHeader(allowedActor()))
       .expect(200);
 
     expect(after.body.hipId).toBe(hipId);
@@ -372,7 +393,7 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
   itWithIsolatedDb('POST /abdm/hfr/search returns mock registry results', async () => {
     const response = await request(app.getHttpServer())
       .post('/abdm/hfr/search')
-      .set(authorizationHeader(allowedActor()))
+      .set(await authHeader(allowedActor()))
       .send({ facilityId: MOCK_HFR_ID, page: 1 })
       .expect(201);
 
@@ -389,7 +410,7 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
     async () => {
       await request(app.getHttpServer())
         .post('/abdm/hfr/link')
-        .set(authorizationHeader(allowedActor()))
+        .set(await authHeader(allowedActor()))
         .send({ hfrId: MOCK_HFR_ID, verifyWithRegistry: true })
         .expect(201)
         .expect((response) => {
@@ -399,7 +420,7 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
 
       const hfr = await request(app.getHttpServer())
         .get('/abdm/hfr')
-        .set(authorizationHeader(allowedActor()))
+        .set(await authHeader(allowedActor()))
         .expect(200);
 
       expect(hfr.body.hfrId).toBe(MOCK_HFR_ID);
@@ -409,7 +430,7 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
   itWithIsolatedDb('POST /patients/:id/abha/link completes in mock mode', async () => {
     const response = await request(app.getHttpServer())
       .post(`/patients/${patientId}/abha/link`)
-      .set(authorizationHeader(allowedActor()))
+      .set(await authHeader(allowedActor()))
       .send({ abhaNumber: MOCK_ABHA_NUMBER })
       .expect(201);
 
@@ -423,7 +444,7 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
     async () => {
       const create = await request(app.getHttpServer())
         .post(`/patients/${patientId}/abdm/consents`)
-        .set(authorizationHeader(allowedActor()))
+        .set(await authHeader(allowedActor()))
         .send({
           purpose: 'CareManagement',
           hiTypes: ['Prescription'],
@@ -437,7 +458,7 @@ describe('ABDM staff routes (HTTP e2e, mock mode)', () => {
 
       const fetched = await request(app.getHttpServer())
         .get(`/abdm/consents/${create.body.id}`)
-        .set(authorizationHeader(allowedActor()))
+        .set(await authHeader(allowedActor()))
         .expect(200);
 
       expect(fetched.body.id).toBe(create.body.id);

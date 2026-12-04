@@ -17,14 +17,16 @@ import { JOB_TYPES } from '../src/jobs/job-types.constants';
 import { ResendEmailProviderAdapter } from '../src/notifications/channels/resend-email.provider';
 import { NOTIFICATION_CHANNEL_EMAIL } from '../src/notifications/notification.constants';
 import { NotificationsModule } from '../src/notifications/notifications.module';
-import {
-  authorizationHeader,
-  StaffHttpAuthUser,
-} from './support/staff-auth-http.util';
+import { StaffHttpAuthUser } from './support/staff-auth-http.util';
 import {
   collectIsolatedDatabaseEvidence,
   IsolatedDatabaseEvidence,
 } from './support/isolated-test-database.util';
+import {
+  ensureActiveStaffAuthSession,
+  ensureStaffAuthorizationHeader,
+  StaffSessionIdMap,
+} from './support/tenant-staff-auth-sessions.util';
 
 @Module({
   imports: [
@@ -57,8 +59,9 @@ describe('POST /notifications/:id/resend-email (HTTP e2e)', () => {
   let allowedRoleId: string;
   let deniedUserId: string;
   let allowedUserId: string;
+  let staffSessionIds: StaffSessionIdMap = new Map();
 
-  const deniedActor = (): StaffHttpAuthUser => ({
+  const deniedActor = (): Omit<StaffHttpAuthUser, 'sid'> => ({
     sub: deniedUserId,
     hospitalId,
     branchId: null,
@@ -66,7 +69,7 @@ describe('POST /notifications/:id/resend-email (HTTP e2e)', () => {
     role: 'DENIED',
   });
 
-  const allowedActor = (): StaffHttpAuthUser => ({
+  const allowedActor = (): Omit<StaffHttpAuthUser, 'sid'> => ({
     sub: allowedUserId,
     hospitalId,
     branchId: null,
@@ -160,6 +163,20 @@ describe('POST /notifications/:id/resend-email (HTTP e2e)', () => {
     ).id;
     createdUserIds.push(allowedUserId);
 
+    staffSessionIds = new Map();
+    await ensureActiveStaffAuthSession(prisma, staffSessionIds, {
+      sub: deniedUserId,
+      hospitalId,
+      branchId: null,
+      roleId: deniedRoleId,
+    });
+    await ensureActiveStaffAuthSession(prisma, staffSessionIds, {
+      sub: allowedUserId,
+      hospitalId,
+      branchId: null,
+      roleId: allowedRoleId,
+    });
+
     const resendProviderSend = jest.fn().mockResolvedValue({
       ok: true,
       providerMessageId: 'mock-resend-message-id',
@@ -224,6 +241,10 @@ describe('POST /notifications/:id/resend-email (HTTP e2e)', () => {
       await prisma.$disconnect();
     }
   });
+
+  async function authHeader(user: Omit<StaffHttpAuthUser, 'sid'>) {
+    return ensureStaffAuthorizationHeader(prisma, staffSessionIds, user);
+  }
 
   async function grant(roleId: string, permissionName: string) {
     const permission = await prisma.permission.findUniqueOrThrow({
@@ -309,7 +330,7 @@ describe('POST /notifications/:id/resend-email (HTTP e2e)', () => {
 
       await request(app.getHttpServer())
         .post(`/notifications/${notification.id}/resend-email`)
-        .set(authorizationHeader(deniedActor()))
+        .set(await authHeader(deniedActor()))
         .expect(403)
         .expect((response) => {
           expect(response.body.message).toBe('Insufficient permissions');
@@ -326,7 +347,7 @@ describe('POST /notifications/:id/resend-email (HTTP e2e)', () => {
 
       const response = await request(app.getHttpServer())
         .post(`/notifications/${notification.id}/resend-email`)
-        .set(authorizationHeader(allowedActor()))
+        .set(await authHeader(allowedActor()))
         .expect(201);
 
       expect(response.body).toEqual({
@@ -371,7 +392,7 @@ describe('POST /notifications/:id/resend-email (HTTP e2e)', () => {
 
     await request(app.getHttpServer())
       .post(`/notifications/${notification.id}/resend-email`)
-      .set(authorizationHeader(allowedActor()))
+      .set(await authHeader(allowedActor()))
       .expect(409);
   });
 
@@ -384,14 +405,14 @@ describe('POST /notifications/:id/resend-email (HTTP e2e)', () => {
 
     await request(app.getHttpServer())
       .post(`/notifications/${notification.id}/resend-email`)
-      .set(authorizationHeader(allowedActor()))
+      .set(await authHeader(allowedActor()))
       .expect(400);
   });
 
   itWithIsolatedDb('returns 404 for unknown notification ids', async () => {
     await request(app.getHttpServer())
       .post(`/notifications/${randomUUID()}/resend-email`)
-      .set(authorizationHeader(allowedActor()))
+      .set(await authHeader(allowedActor()))
       .expect(404);
   });
 });
