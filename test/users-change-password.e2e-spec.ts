@@ -222,7 +222,11 @@ describe('PATCH /users/me/password (HTTP e2e)', () => {
     expect(rowAfter.passwordHash).toBe(rowBefore.passwordHash);
   });
 
-  itWithHttpDb('ignores caller-supplied user identifiers in body', async () => {
+  itWithHttpDb('rejects caller-supplied user identifiers in body', async () => {
+    const attemptedNewPassword = 'yet-another-pass-12345';
+    const rowBefore = await prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
     const headers = await ensureStaffAuthorizationHeader(
       prisma,
       staffSessionIds,
@@ -234,15 +238,19 @@ describe('PATCH /users/me/password (HTTP e2e)', () => {
       .set(headers)
       .send({
         currentPassword: newPassword,
-        newPassword: 'yet-another-pass-12345',
+        newPassword: attemptedNewPassword,
         userId: '00000000-0000-0000-0000-000000000099',
         hospitalId: '00000000-0000-0000-0000-000000000088',
       })
-      .expect(200);
+      .expect(400);
 
-    const row = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    expect(await bcrypt.compare('yet-another-pass-12345', row.passwordHash)).toBe(
-      true,
+    const rowAfter = await prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
+    expect(rowAfter.passwordHash).toBe(rowBefore.passwordHash);
+    expect(await bcrypt.compare(newPassword, rowAfter.passwordHash)).toBe(true);
+    expect(await bcrypt.compare(attemptedNewPassword, rowAfter.passwordHash)).toBe(
+      false,
     );
   });
 });
