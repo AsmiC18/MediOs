@@ -21,7 +21,9 @@ import {
   UpdateSupplierDto,
 } from './dto/supplier.dto';
 import { PharmacySupplierService } from './pharmacy-supplier.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Pharmacy')
 @Controller('pharmacy/suppliers')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.PHARMACY)

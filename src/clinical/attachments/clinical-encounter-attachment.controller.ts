@@ -20,7 +20,9 @@ import { getClinicalStorageMaxFileSizeBytes } from './clinical-attachment.config
 import { ClinicalAttachmentService } from './clinical-attachment.service';
 import { UploadClinicalAttachmentDto } from './dto/upload-clinical-attachment.dto';
 import type { ClinicalUploadedFile } from './types/clinical-uploaded-file.type';
+import { ApiStaffController } from '../../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Clinical')
 @Controller('clinical/encounters')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.CLINICAL)

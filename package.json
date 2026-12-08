@@ -24,6 +24,8 @@
     "test:security:phase6": "npx jest --config ./test/jest-e2e.json --testPathPatterns=tenant-isolation-http-admin-rbac --runInBand",
     "test:security:all": "node test/run-phase4-security.mjs",
     "audit:staff-routes": "node --require ts-node/register/transpile-only scripts/audit-staff-route-authorization.ts",
+    "permissions:sync": "node --require ts-node/register/transpile-only scripts/sync-global-permissions.ts",
+    "permissions:verify": "node --require ts-node/register/transpile-only scripts/verify-global-permissions.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "prisma db seed",
@@ -40,6 +42,7 @@
     "@nestjs/passport": "^12.0.0",
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/schedule": "^12.0.2",
+    "@nestjs/swagger": "^11.4.8",
     "@prisma/client": "^6.19.3",
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
@@ -102,7 +105,9 @@
     "coverageDirectory": "../coverage",
     "testEnvironment": "node",
     "globalSetup": "<rootDir>/../test/jest-global-setup.ts",
-    "setupFilesAfterEnv": ["<rootDir>/test-support/jest-database-integration.setup.ts"],
+    "setupFilesAfterEnv": [
+      "<rootDir>/test-support/jest-database-integration.setup.ts"
+    ],
     "testTimeout": 30000
   }
 }

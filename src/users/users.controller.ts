@@ -20,7 +20,9 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 import { UserQueryDto } from './dto/user-query.dto';
 import { UsersService } from './users.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Users')
 @Controller('users')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class UsersController {

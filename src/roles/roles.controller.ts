@@ -18,7 +18,9 @@ import { ReplaceRolePermissionsDto } from './dto/replace-role-permissions.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { RbacAuthenticatedUser } from './role.constants';
 import { RolesService } from './roles.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Roles & Permissions')
 @Controller()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class RolesController {

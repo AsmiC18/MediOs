@@ -7,7 +7,9 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { BillingService } from './billing.service';
 import { UpdateConsultationFeeConfigDto } from './dto/update-consultation-fee-config.dto';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Billing')
 @Controller('billing/config')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.BILLING)

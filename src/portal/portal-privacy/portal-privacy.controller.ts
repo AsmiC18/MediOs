@@ -15,7 +15,9 @@ import { PortalPrincipalGuard } from '../portal-auth/guards/portal-principal.gua
 import { PatientPrincipal } from '../portal.types';
 import { PortalGrantConsentDto } from './dto/portal-grant-consent.dto';
 import { PortalPrivacyService } from './portal-privacy.service';
+import { ApiStaffController } from '../../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Patient Portal')
 @Controller('portal/privacy')
 @UseGuards(PortalJwtAuthGuard, PortalPrincipalGuard, FeatureGuard)
 @RequireFeature(FeatureKey.PATIENT_PORTAL)

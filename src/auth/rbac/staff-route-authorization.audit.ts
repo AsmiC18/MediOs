@@ -8,6 +8,8 @@ export const STAFF_RBAC_EXEMPT_CONTROLLER_SUFFIXES = [
   'abdm-callback.controller.ts',
   'razorpay-webhook.controller.ts',
   'patient-portal-auth.controller.ts',
+  /** GET /users/me — session JWT only; no permission catalogue gate */
+  'users-self.controller.ts',
 ] as const;
 
 export const STAFF_RBAC_EXEMPT_PATH_SEGMENTS = [

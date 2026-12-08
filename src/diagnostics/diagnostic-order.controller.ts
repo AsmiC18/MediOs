@@ -17,7 +17,9 @@ import { DiagnosticOrderQueryDto } from './dto/diagnostic-order-query.dto';
 import { FeatureGuard } from '../plans/feature.guard';
 import { RequireFeature } from '../plans/require-feature.decorator';
 import { FeatureKey } from '../plans/feature-keys';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Diagnostics')
 @Controller('diagnostics/orders')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.DIAGNOSTICS)

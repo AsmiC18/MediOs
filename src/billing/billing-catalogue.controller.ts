@@ -18,7 +18,9 @@ import { FeatureKey } from '../plans/feature-keys';
 import { BillingCatalogueService } from './billing-catalogue.service';
 import { CreateBillingCatalogueItemDto } from './dto/create-billing-catalogue-item.dto';
 import { UpdateBillingCatalogueItemDto } from './dto/update-billing-catalogue-item.dto';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Billing')
 @Controller('billing/catalogue')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.BILLING)

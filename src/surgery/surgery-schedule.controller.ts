@@ -13,7 +13,9 @@ import { SurgeryService } from './surgery.service';
 import { FeatureGuard } from '../plans/feature.guard';
 import { RequireFeature } from '../plans/require-feature.decorator';
 import { FeatureKey } from '../plans/feature-keys';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Surgery')
 @Controller('surgery/schedules')
 
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)

@@ -253,3 +253,64 @@ export async function syncGlobalPermissionCatalogue(
     });
   }
 }
+
+export type PermissionCatalogueVerificationResult = {
+  ok: boolean;
+  expectedCount: number;
+  matchedCount: number;
+  missingNames: string[];
+  descriptionMismatches: ReadonlyArray<{
+    name: string;
+    expected: string;
+    actual: string;
+  }>;
+};
+
+/**
+ * Checks that every canonical permission row exists with the expected description.
+ * Does not delete or modify the database.
+ */
+export async function verifyGlobalPermissionCatalogue(
+  prisma: PrismaClient,
+): Promise<PermissionCatalogueVerificationResult> {
+  const catalogueNames = GLOBAL_PERMISSION_CATALOGUE.map((entry) => entry.name);
+  const rows = await prisma.permission.findMany({
+    where: { name: { in: catalogueNames } },
+  });
+  const byName = new Map(rows.map((row) => [row.name, row]));
+
+  const missingNames: string[] = [];
+  const descriptionMismatches: {
+    name: string;
+    expected: string;
+    actual: string;
+  }[] = [];
+
+  for (const entry of GLOBAL_PERMISSION_CATALOGUE) {
+    const row = byName.get(entry.name);
+    if (!row) {
+      missingNames.push(entry.name);
+      continue;
+    }
+    if (row.description !== entry.description) {
+      descriptionMismatches.push({
+        name: entry.name,
+        expected: entry.description,
+        actual: row.description ?? '',
+      });
+    }
+  }
+
+  const ok =
+    missingNames.length === 0 &&
+    descriptionMismatches.length === 0 &&
+    rows.length === GLOBAL_PERMISSION_CATALOGUE.length;
+
+  return {
+    ok,
+    expectedCount: GLOBAL_PERMISSION_CATALOGUE.length,
+    matchedCount: rows.length,
+    missingNames,
+    descriptionMismatches,
+  };
+}

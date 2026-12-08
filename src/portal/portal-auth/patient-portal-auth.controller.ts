@@ -8,7 +8,9 @@ import { PortalRefreshDto } from './dto/portal-refresh.dto';
 import { PortalJwtAuthGuard } from './guards/portal-jwt-auth.guard';
 import { PortalPrincipalGuard } from './guards/portal-principal.guard';
 import { PatientPortalAuthService } from './patient-portal-auth.service';
+import { ApiPublicTag } from '../../common/swagger/swagger-api.decorators';
 
+@ApiPublicTag('Patient Portal')
 @Controller('portal/auth')
 export class PatientPortalAuthController {
   constructor(private readonly authService: PatientPortalAuthService) {}

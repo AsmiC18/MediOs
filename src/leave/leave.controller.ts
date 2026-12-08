@@ -19,7 +19,9 @@ import { CreateLeaveDto } from './dto/create-leave.dto';
 import { LeaveQueryDto } from './dto/leave-query.dto';
 import { UpdateLeaveDto } from './dto/update-leave.dto';
 import { LeaveService } from './leave.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Attendance & Workforce')
 @Controller('leaves')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.SCHEDULING)

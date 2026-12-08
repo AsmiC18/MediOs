@@ -20,6 +20,7 @@ import { HospitalDepartmentKey } from '@prisma/client';
 import { IsBoolean, IsEnum } from 'class-validator';
 import { HospitalDepartmentToggleService } from './hospital-department-toggle.service';
 import { PlanAdminUser, PlansService } from './plans.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
 class SetDepartmentToggleDto {
   @IsEnum(HospitalDepartmentKey)
@@ -29,6 +30,7 @@ class SetDepartmentToggleDto {
   enabled!: boolean;
 }
 
+@ApiStaffController('Plans')
 @Controller()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class PlansController {

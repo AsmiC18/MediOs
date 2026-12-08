@@ -7,7 +7,9 @@ import { RequireFeature } from '../../plans/require-feature.decorator';
 import { FeatureKey } from '../../plans/feature-keys';
 import { Icd10SearchQueryDto } from './dto/icd10-search-query.dto';
 import { Icd10Service } from './icd10.service';
+import { ApiStaffController } from '../../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Clinical')
 @Controller('clinical/icd10')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.CLINICAL)

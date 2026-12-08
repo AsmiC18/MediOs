@@ -18,7 +18,9 @@ import { RequirePermissions } from '../../auth/decorators/permissions.decorator'
 import { ClinicalDrugService } from './clinical-drug.service';
 import { CreateClinicalDrugDto } from './dto/create-clinical-drug.dto';
 import { UpdateClinicalDrugDto } from './dto/update-clinical-drug.dto';
+import { ApiStaffController } from '../../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Clinical')
 @Controller('clinical/drugs')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.CLINICAL)

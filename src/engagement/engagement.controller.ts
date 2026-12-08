@@ -20,7 +20,9 @@ import { RequestWinbackDto } from './dto/request-winback.dto';
 import { PatientEngagementActionService } from './patient-engagement-action.service';
 import { PatientNpsService } from './patient-nps.service';
 import { PatientWinbackService } from './patient-winback.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Patient Engagement')
 @Controller('engagement')
 @UseGuards(JwtAuthGuard, FeatureGuard, PermissionsGuard)
 @RequireFeature(FeatureKey.PATIENT_ENGAGEMENT)
@@ -68,6 +70,7 @@ export class EngagementController {
   }
 }
 
+@ApiStaffController('Patient Engagement')
 @Controller('patients')
 @UseGuards(JwtAuthGuard, FeatureGuard, PermissionsGuard)
 @RequireFeature(FeatureKey.PATIENT_ENGAGEMENT)

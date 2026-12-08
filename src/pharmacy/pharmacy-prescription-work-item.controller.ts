@@ -17,7 +17,9 @@ import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { FulfillPrescriptionWorkItemDto } from './dto/fulfill-prescription-work-item.dto';
 import { PrescriptionWorkItemQueryDto } from './dto/prescription-work-item-query.dto';
 import { PharmacyPrescriptionWorkItemService } from './pharmacy-prescription-work-item.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Pharmacy')
 @Controller('pharmacy/prescription-work-items')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.PHARMACY)

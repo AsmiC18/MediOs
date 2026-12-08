@@ -7,7 +7,9 @@ import { RequireFeature } from '../plans/require-feature.decorator';
 import { FeatureKey } from '../plans/feature-keys';
 import { CreateIpdDailyChartEntryDto } from './dto/ipd-daily-chart.dto';
 import { IpdDailyChartService } from './ipd-daily-chart.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('IPD')
 @Controller('ipd/admissions/:admissionId/daily-chart')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.IPD)

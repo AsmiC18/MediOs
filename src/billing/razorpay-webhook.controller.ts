@@ -13,7 +13,9 @@ import type { RawBodyRequest } from '@nestjs/common';
 import type { Request } from 'express';
 import { HospitalRazorpayConfigService } from './hospital-razorpay-config.service';
 import { PaymentsService } from './payments.service';
+import { ApiPublicTag } from '../common/swagger/swagger-api.decorators';
 
+@ApiPublicTag('Webhooks')
 @Controller('webhooks')
 export class RazorpayWebhookController {
   constructor(

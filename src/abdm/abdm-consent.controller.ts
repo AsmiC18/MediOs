@@ -20,7 +20,9 @@ import { UpdateConsentStatusDto } from './dto/update-consent-status.dto';
 import { FeatureGuard } from '../plans/feature.guard';
 import { RequireFeature } from '../plans/require-feature.decorator';
 import { FeatureKey } from '../plans/feature-keys';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('ABDM')
 @Controller()
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.ABDM)

@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import {
   GLOBAL_PERMISSION_CATALOGUE,
   syncGlobalPermissionCatalogue,
+  verifyGlobalPermissionCatalogue,
 } from './permission-catalogue';
 
 describe('Global permission catalogue synchronization', () => {
@@ -37,20 +38,17 @@ describe('Global permission catalogue synchronization', () => {
   itWithDb('matches canonical catalogue and required permissions', async () => {
     await syncGlobalPermissionCatalogue(prisma);
 
+    const verification = await verifyGlobalPermissionCatalogue(prisma);
+    expect(verification.ok).toBe(true);
+    expect(verification.expectedCount).toBe(GLOBAL_PERMISSION_CATALOGUE.length);
+    expect(verification.matchedCount).toBe(GLOBAL_PERMISSION_CATALOGUE.length);
+
     const rows = await prisma.permission.findMany({
       where: {
         name: { in: GLOBAL_PERMISSION_CATALOGUE.map((entry) => entry.name) },
       },
     });
-    expect(rows.length).toBe(GLOBAL_PERMISSION_CATALOGUE.length);
-
     const byName = new Map(rows.map((row) => [row.name, row]));
-    for (const entry of GLOBAL_PERMISSION_CATALOGUE) {
-      const row = byName.get(entry.name);
-      expect(row).toBeDefined();
-      expect(row!.description).toBe(entry.description);
-    }
-
     for (const required of [
       'opd:read',
       'notifications:delivery:manage',

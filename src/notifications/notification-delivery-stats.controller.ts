@@ -4,7 +4,9 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { NotificationDeliveryStatsQueryDto } from './dto/notification-delivery-stats-query.dto';
 import { NotificationDeliveryStatsService } from './notification-delivery-stats.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Notifications')
 @Controller('notifications/delivery-stats')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class NotificationDeliveryStatsController {

@@ -12,7 +12,9 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { StaffInAppNotificationService } from './staff-in-app-notification.service';
 import { StaffNotificationQueryDto } from './dto/staff-notification-query.dto';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Notifications')
 @Controller('staff/notifications')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class StaffNotificationsController {

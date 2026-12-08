@@ -16,7 +16,9 @@ import { PatientPrivacyActor } from './patient-privacy-access.util';
 import { PatientPrivacyConsentService } from './patient-privacy-consent.service';
 import { PatientPrivacyExportService } from './patient-privacy-export.service';
 import { PatientPrivacyErasureService } from './patient-privacy-erasure.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Patient Privacy')
 @Controller('patients/:patientId')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class PatientPrivacyController {

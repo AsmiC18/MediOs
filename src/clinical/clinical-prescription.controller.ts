@@ -15,7 +15,9 @@ import { UpdatePrescriptionStatusDto } from './dto/update-prescription-status.dt
 import { FeatureGuard } from '../plans/feature.guard';
 import { RequireFeature } from '../plans/require-feature.decorator';
 import { FeatureKey } from '../plans/feature-keys';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Clinical')
 @Controller('clinical/prescriptions')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.CLINICAL)

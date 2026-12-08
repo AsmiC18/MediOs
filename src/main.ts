@@ -7,6 +7,7 @@ import { applyHttpSecurityHeaders } from './common/config/http-security-headers.
 import { isTrustProxyEnabled } from './common/config/trust-proxy.config';
 import { validateProductionConfig } from './common/config/validate-production-config';
 import { RateLimitExceptionFilter } from './common/rate-limit/rate-limit-exception.filter';
+import { setupSwagger } from './common/swagger/setup-swagger';
 
 async function bootstrap() {
   validateProductionConfig();
@@ -33,6 +34,8 @@ async function bootstrap() {
 
   app.enableShutdownHooks();
   app.enableCors(buildCorsOptions());
+
+  setupSwagger(app);
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);

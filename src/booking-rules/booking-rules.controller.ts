@@ -18,7 +18,9 @@ import { UpdateBookingRuleDto } from './dto/update-booking-rule.dto';
 import { FeatureGuard } from '../plans/feature.guard';
 import { RequireFeature } from '../plans/require-feature.decorator';
 import { FeatureKey } from '../plans/feature-keys';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Attendance & Workforce')
 @Controller('booking-rules')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.SCHEDULING)

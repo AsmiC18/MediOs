@@ -47,7 +47,10 @@ import { UpdateAbdmProfessionalDto } from './dto/update-abdm-professional.dto';
 import { FeatureGuard } from '../plans/feature.guard';
 import { RequireFeature } from '../plans/require-feature.decorator';
 import { FeatureKey } from '../plans/feature-keys';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
+import { ApiOperation } from '@nestjs/swagger';
 
+@ApiStaffController('ABDM')
 @Controller('abdm')
 
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
@@ -92,9 +95,12 @@ export class AbdmController {
 
 
   @Get('environment')
-
+  @ApiOperation({
+    summary: 'ABDM runtime mode',
+    description:
+      'Reports integrationEnabled, mockMode, runtimeMode, and liveAbhaVerification (false until gateway verify is implemented).',
+  })
   @RequirePermissions('abdm:read')
-
   getEnvironment() {
 
     return this.environmentService.getEnvironmentInfo();
@@ -153,6 +159,7 @@ export class AbdmController {
 
 
 
+@ApiStaffController('ABDM')
 @Controller('users')
 
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)

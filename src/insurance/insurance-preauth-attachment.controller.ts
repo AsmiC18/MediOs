@@ -23,7 +23,9 @@ import type { ClinicalUploadedFile } from '../clinical/attachments/types/clinica
 import { Body } from '@nestjs/common';
 import { UploadPreauthAttachmentDto } from './dto/preauth-attachment.dto';
 import { InsurancePreauthAttachmentService } from './insurance-preauth-attachment.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Insurance')
 @Controller('insurance/pre-authorizations/:preauthId/attachments')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.INSURANCE)

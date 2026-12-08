@@ -13,7 +13,9 @@ import { WebhookRateLimitGuard } from '../common/rate-limit/webhook-rate-limit.g
 import { AbdmCallbackAuthenticationService } from './abdm-callback-authentication.service';
 import { AbdmCallbackService } from './abdm-callback.service';
 import { AbdmEnvironmentService } from './abdm-environment.service';
+import { ApiPublicTag } from '../common/swagger/swagger-api.decorators';
 
+@ApiPublicTag('Webhooks')
 @Controller('api/v3/hip/token')
 export class AbdmCallbackController {
   constructor(

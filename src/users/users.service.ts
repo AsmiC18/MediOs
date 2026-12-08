@@ -4,8 +4,10 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma, UserStatus } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 import { AuthSessionService } from '../auth/auth-session.service';
 import { hashStaffPassword } from '../auth/staff-password.util';
 import { AuditService } from '../audit/audit.service';
@@ -18,6 +20,7 @@ import { PrismaService } from '../common/prisma/prisma.service';
 import { USER_BRANCH_ASSIGNED } from '../hospitals/tenant-audit.actions';
 import { USER_ROLE_ASSIGNED } from '../roles/role-audit.actions';
 import { RbacAuthenticatedUser } from '../roles/role.constants';
+import { ChangeOwnPasswordDto } from './dto/change-own-password.dto';
 import { AssignUserBranchDto } from './dto/assign-user-branch.dto';
 import { AssignUserRoleDto } from './dto/assign-user-role.dto';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -27,11 +30,13 @@ import { UserQueryDto } from './dto/user-query.dto';
 import {
   USER_CREATED,
   USER_LIST_READ,
+  USER_PASSWORD_CHANGED,
   USER_STATUS_CHANGED,
   USER_UPDATED,
 } from './user-audit.actions';
 import { STAFF_PROFILE_SELECT, StaffProfileRow } from './user-profile.select';
 import { UserListResponse } from './user-list.types';
+import { StaffSelfProfile } from './staff-self-profile.types';
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 50;
@@ -103,6 +108,78 @@ export class UsersService {
     userId: string,
   ): Promise<StaffProfileRow> {
     return this.findOwnedUserProfile(actor, userId);
+  }
+
+  async changeAuthenticatedPassword(
+    actor: RbacAuthenticatedUser,
+    dto: ChangeOwnPasswordDto,
+  ): Promise<{ success: true }> {
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException(
+        'New password must differ from the current password',
+      );
+    }
+
+    const user = await this.prisma.user.findFirst({
+      where: { id: actor.sub, hospitalId: actor.hospitalId },
+      select: {
+        id: true,
+        passwordHash: true,
+        status: true,
+        branchId: true,
+      },
+    });
+
+    if (!user || user.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const currentMatches = await bcrypt.compare(
+      dto.currentPassword,
+      user.passwordHash,
+    );
+    if (!currentMatches) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    const passwordHash = await hashStaffPassword(dto.newPassword);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash },
+      });
+      await this.authSessionService.revokeAllActiveSessionsForUser(
+        user.id,
+        'password_changed',
+        tx,
+      );
+    });
+
+    await this.auditService.log({
+      action: USER_PASSWORD_CHANGED,
+      entity: 'User',
+      entityId: user.id,
+      hospitalId: actor.hospitalId,
+      branchId: actor.branchId ?? user.branchId ?? undefined,
+      userId: actor.sub,
+      metadata: {},
+    });
+
+    return { success: true };
+  }
+
+  async getAuthenticatedProfile(
+    actor: RbacAuthenticatedUser,
+  ): Promise<StaffSelfProfile> {
+    const profile = await this.findOwnedUserProfile(actor, actor.sub);
+    const permissionNames = [
+      ...(await this.loadRolePermissionNames(actor.roleId)),
+    ].sort((a, b) => a.localeCompare(b));
+    return {
+      ...profile,
+      permissions: permissionNames,
+    };
   }
 
   async create(

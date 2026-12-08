@@ -41,9 +41,17 @@ import { PermissionsGuard } from './guards/permissions.guard';
 import { RefreshRateLimitGuard } from './guards/refresh-rate-limit.guard';
 
 import { RegistrationRateLimitGuard } from './guards/registration-rate-limit.guard';
+import { ApiPublicTag } from '../common/swagger/swagger-api.decorators';
+import {
+  ApiExcludeEndpoint,
+  ApiOperation,
+  ApiOkResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 
 
 
+@ApiPublicTag('Authentication')
 @Controller('auth')
 
 export class AuthController {
@@ -53,9 +61,8 @@ export class AuthController {
 
 
   @UseGuards(RegistrationRateLimitGuard)
-
+  @ApiOperation({ summary: 'Register staff user (bootstrap-gated)' })
   @Post('register')
-
   register(
 
     @Body() dto: RegisterDto,
@@ -71,9 +78,14 @@ export class AuthController {
 
 
   @UseGuards(LoginRateLimitGuard)
-
+  @ApiOperation({
+    summary: 'Staff login',
+    description:
+      'Returns access and refresh tokens. Access JWT includes session id (sid) bound to AuthSession.',
+  })
+  @ApiOkResponse({ description: 'Access and refresh tokens issued.' })
+  @ApiUnauthorizedResponse({ description: 'Invalid credentials or inactive user.' })
   @Post('login')
-
   login(
 
     @Body() dto: LoginDto,
@@ -154,12 +166,10 @@ export class AuthController {
 
 
 
+  @ApiExcludeEndpoint()
   @UseGuards(NonProductionGuard, JwtAuthGuard, PermissionsGuard)
-
   @RequirePermissions('patients:read')
-
   @Post('test')
-
   test(@Request() req: any) {
 
     return {

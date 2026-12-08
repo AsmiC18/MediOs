@@ -20,7 +20,9 @@ import { HospitalRazorpayConfigService } from '../billing/hospital-razorpay-conf
 import { UpsertHospitalEmailConfigDto } from './dto/upsert-hospital-email-config.dto';
 import { HospitalEmailConfigService } from './hospital-email-config.service';
 import { HospitalsService, TenantAdminUser } from './hospitals.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Hospitals & Branches')
 @Controller()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class HospitalsController {

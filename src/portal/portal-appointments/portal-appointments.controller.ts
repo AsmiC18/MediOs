@@ -20,7 +20,9 @@ import { PortalAppointmentQueryDto } from './dto/portal-appointment-query.dto';
 import { PortalCreateAppointmentDto } from './dto/portal-create-appointment.dto';
 import { PortalSlotsQueryDto } from './dto/portal-slots-query.dto';
 import { PortalUpdateAppointmentDto } from './dto/portal-update-appointment.dto';
+import { ApiStaffController } from '../../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Patient Portal')
 @Controller('portal')
 @UseGuards(PortalJwtAuthGuard, PortalPrincipalGuard, FeatureGuard)
 @RequireFeature(FeatureKey.PATIENT_PORTAL)

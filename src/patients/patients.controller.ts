@@ -39,9 +39,11 @@ import { PatientDuplicateQueryDto } from './dto/patient-duplicate-query.dto';
 import { PatientTimelineQueryDto } from './dto/patient-timeline-query.dto';
 import { PatientTimelineService } from './patient-timeline.service';
 import { PatientsService } from './patients.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
 
 
+@ApiStaffController('Patients')
 @Controller('patients')
 
 export class PatientsController {

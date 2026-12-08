@@ -23,7 +23,9 @@ import {
   UpdateDraftPurchaseOrderDto,
 } from './dto/purchase-order.dto';
 import { PharmacyPurchaseOrderService } from './pharmacy-purchase-order.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Pharmacy')
 @Controller('pharmacy/purchase-orders')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.PHARMACY)

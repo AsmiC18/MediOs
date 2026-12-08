@@ -37,7 +37,9 @@ import { CompletePreOpChecklistItemDto } from './dto/pre-op-checklist.dto';
 import { FeatureGuard } from '../plans/feature.guard';
 import { RequireFeature } from '../plans/require-feature.decorator';
 import { FeatureKey } from '../plans/feature-keys';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Surgery')
 @Controller('surgery/requests')
 
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)

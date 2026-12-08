@@ -15,7 +15,9 @@ import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { RequirePermissions } from '../../auth/decorators/permissions.decorator';
 import { ClinicalAttachmentService } from './clinical-attachment.service';
 import { contentDispositionAttachmentFilename } from './utils/clinical-attachment-filename.util';
+import { ApiStaffController } from '../../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Clinical')
 @Controller('clinical/attachments')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.CLINICAL)

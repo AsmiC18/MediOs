@@ -18,6 +18,7 @@ cp .env.example .env
 # SEED_ADMIN_PASSWORD=your-local-dev-password
 npx prisma generate
 npx prisma migrate deploy
+npm run permissions:sync
 npm run prisma:seed
 npm run start:dev
 ```
@@ -63,6 +64,7 @@ One image runs both the API and the background worker (different commands). The 
 
    ```bash
    npx prisma migrate deploy
+   npm run permissions:sync
    ```
 
 5. Verify `GET http://localhost:3000/health` → `database: "up"`.
@@ -145,6 +147,20 @@ npx prisma migrate deploy
 
 Run after Postgres is up and before or after API/worker start; do not rely on automatic migration on every API container start.
 
+### Global permission catalogue (production)
+
+RBAC permission **names** are defined in code (`src/roles/permission-catalogue.ts`). Migrations do not insert them. After every deploy that changes the catalogue, sync permissions **without** running the full demo seed:
+
+```bash
+npm run permissions:sync
+npm run permissions:verify
+```
+
+- **`permissions:sync`** — idempotent upsert of every canonical permission by unique `name` (updates descriptions only; does not create hospitals, users, or role grants).
+- **`permissions:verify`** — exits non-zero unless the database contains all expected permissions with matching descriptions (currently the same count as `GLOBAL_PERMISSION_CATALOGUE` in code).
+
+Use `npm run prisma:seed` only when you intend to create or refresh **demo** hospital data and grant the demo ADMIN role all catalogue permissions. Production role assignments remain your operational responsibility after sync.
+
 ### Data residency, backups, and privacy retention (J4)
 
 MediOS does **not** enforce cloud region or backup policy in application code. Production operators must define **deployment and infrastructure** controls, including:
@@ -192,7 +208,7 @@ Staff **HTTP** routes for manual WhatsApp send/list and `/webhooks/whatsapp` are
 
 ### Seed
 
-`npm run prisma:seed` creates demo data and permissions. **`SEED_ADMIN_PASSWORD` must be set to a non-empty value** in `.env` (see `.env.example`); the seed fails if it is missing or blank. **Do not run seed blindly in production** unless you intend to create or update demo admin credentials.
+`npm run prisma:seed` creates demo data, runs the same permission sync as `permissions:sync`, and grants the demo ADMIN role every catalogue permission. **`SEED_ADMIN_PASSWORD` must be set to a non-empty value** in `.env` (see `.env.example`); the seed fails if it is missing or blank. **Do not run seed blindly in production** unless you intend to create or update demo admin credentials. For production permission rows only, use `permissions:sync` (see [Global permission catalogue](#global-permission-catalogue-production)).
 
 ## Scripts
 
@@ -203,6 +219,17 @@ Staff **HTTP** routes for manual WhatsApp send/list and `/webhooks/whatsapp` are
 | `npm run start:worker` | Run the background job worker (`dist/src/worker.js`) |
 | `npx prisma generate` | Generate the Prisma client |
 | `npx prisma migrate dev` | Create/apply migrations (when models exist) |
+| `npm run permissions:sync` | Upsert global RBAC permission catalogue (no demo data) |
+| `npm run permissions:verify` | Fail if DB permissions do not match the canonical catalogue |
+
+### API documentation (OpenAPI)
+
+When the API is running locally:
+
+- Swagger UI: [http://localhost:3000/api/docs](http://localhost:3000/api/docs)
+- OpenAPI JSON: [http://localhost:3000/api/docs-json](http://localhost:3000/api/docs-json)
+
+Staff protected routes document the `staff-jwt` bearer scheme (session-bound access token from `POST /auth/login`).
 
 ## Layout
 

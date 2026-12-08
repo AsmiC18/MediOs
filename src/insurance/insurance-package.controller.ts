@@ -23,7 +23,9 @@ import {
   UpdateInsurancePackageRateDto,
 } from './dto/package.dto';
 import { InsurancePackageService } from './insurance-package.service';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Insurance')
 @Controller('insurance/packages')
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.INSURANCE)

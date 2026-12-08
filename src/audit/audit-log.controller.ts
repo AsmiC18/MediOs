@@ -17,7 +17,9 @@ import { AuditLogQueryService } from './audit-log.service';
 import { AuditLogExportDto } from './dto/audit-log-export.dto';
 import { AuditLogQueryDto } from './dto/audit-log-query.dto';
 import { AuditLogAuthenticatedUser } from './audit-log.types';
+import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 
+@ApiStaffController('Audit')
 @Controller('audit-logs')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class AuditLogController {
