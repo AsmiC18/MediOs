@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 
 import LoginPage from "../features/auth/pages/LoginPage";
 import StaffRoutes from "./StaffRoutes";
+import SignupPage from "../features/auth/pages/SignupPage";
 
 const AppRoutes = () => {
   return (
@@ -12,6 +13,7 @@ const AppRoutes = () => {
         path="/login"
         element={<LoginPage />}
       />
+      <Route path="/signup" element={<SignupPage />} />
 
       <Route
         path="/staff/*"

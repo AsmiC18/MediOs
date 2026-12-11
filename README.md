@@ -26,7 +26,7 @@ npm ci
 npm run dev
 ```
 
-From the repository root, `npm run dev`, `npm run build` and `npm run preview` forward to frontend. Put frontend environment variables in `frontend/.env.local`; see `frontend/.env.example`.
+From the repository root, `npm run dev`, `npm run build` and `npm run preview` forward to frontend. The frontend was imported from the `asmi` branch (38940c9) into this folder. Put any future frontend environment variables in `frontend/.env.local`.
 
 ## Backend
 
@@ -41,4 +41,4 @@ Configure `backend/.env` using `backend/.env.example` before starting the API or
 
 See [backend setup](backend/README.md) and [merge integration notes](backend/MERGE_NOTES.md). API: http://localhost:3000; Swagger: http://localhost:3000/api/docs. Frontend: http://localhost:5173. Most frontend modules still use local/mock data; merging the backend does not automatically connect them.
 
-The standalone WhatsApp API and its Prisma 7 migrations are preserved in `integrations/whatsapp-prototype/`. Its optional frontend API mode still targets that prototype at port 3001, not the imported hospital backend. Do not apply prototype migrations to the hospital database. Central authentication, permissions and WhatsApp data models require an explicit integration before enabling that inbox against the hospital backend.
+The standalone WhatsApp API and its Prisma 7 migrations are preserved in `integrations/whatsapp-prototype/`. The imported `asmi` frontend uses demo WhatsApp data and does not contain the earlier optional API inbox. Do not apply prototype migrations to the hospital database. Central authentication, permissions and WhatsApp data models require an explicit integration before connecting the inbox to the hospital backend.

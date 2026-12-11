@@ -81,7 +81,7 @@ export const QUICK_REPLIES = [
 
 const p1 = {
   id: "P0101",
-  name: "Devansh Jain",
+  name: "Rahul Sharma",
   phone: "+91 98470 22331",
   age: 42,
   gender: "Male",
@@ -90,7 +90,7 @@ const p1 = {
 };
 const p2 = {
   id: "P0102",
-  name: "Dhanesh Baheti",
+  name: "Priya Mehta",
   phone: "+91 98470 22332",
   age: 35,
   gender: "Female",
@@ -361,7 +361,7 @@ export const CONVERSATIONS = [
       {
         id: "M-1001-d",
         outgoing: false,
-        text: "i love devansh",
+        text: "She has a few questions about my diet plan.",
         at: minsAgo(18),
       },
     ],

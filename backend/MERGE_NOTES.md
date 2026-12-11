@@ -1,5 +1,9 @@
 # Backend merge integration
 
+## Subsequent frontend update
+
+The frontend was subsequently replaced with the complete frontend snapshot from origin/asmi (38940c9), relocated into frontend/. This supersedes the frontend compatibility and pre-merge preservation statements below: the optional API inbox and VITE_WHATSAPP_MODE switch are no longer in the active frontend. The hospital backend and archived prototype remain intact. The imported frontend production build passes; real API integration remains a separate task.
+
 The unrelated-history merge imports upstream/vishnu's hospital backend into backend/ and retains main's frontend/ unchanged. The repository root contains convenience commands, documentation and GitHub workflows.
 
 ## Backend ownership and data
