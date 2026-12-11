@@ -1,28 +1,47 @@
-import 'reflect-metadata';
-import 'dotenv/config';
-import { Module, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { Database } from './database';
-import { StaffGuard } from './auth';
-import { InboxController, InboxService, SessionController } from './inbox';
-import { WebhookController } from './webhook';
-import { SendWorker } from './worker';
-
-@Module({ controllers: [InboxController, SessionController, WebhookController], providers: [Database, StaffGuard, InboxService, SendWorker] })
-class AppModule {}
+import { AppModule } from './app.module';
+import { buildCorsOptions } from './common/config/cors.config';
+import { applyHttpSecurityHeaders } from './common/config/http-security-headers.config';
+import { isTrustProxyEnabled } from './common/config/trust-proxy.config';
+import { validateProductionConfig } from './common/config/validate-production-config';
+import { RateLimitExceptionFilter } from './common/rate-limit/rate-limit-exception.filter';
+import { setupSwagger } from './common/swagger/setup-swagger';
 
 async function bootstrap() {
-  for (const key of ['DATABASE_URL', 'JWT_SECRET', 'JWT_ISSUER', 'JWT_AUDIENCE', 'FRONTEND_ORIGIN']) {
-    if (!process.env[key]) throw new Error(`${key} must be configured`);
+  validateProductionConfig();
+
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
+
+  if (isTrustProxyEnabled()) {
+    app.set('trust proxy', 1);
   }
-  if (process.env.JWT_SECRET!.length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
-  app.setGlobalPrefix('api');
-  app.enableCors({ origin: process.env.FRONTEND_ORIGIN, allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'], methods: ['GET', 'POST', 'PATCH'] });
-  app.useBodyParser('json', { limit: '1mb' });
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+
+  applyHttpSecurityHeaders(app);
+
+  app.useGlobalFilters(new RateLimitExceptionFilter());
+
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
+
   app.enableShutdownHooks();
-  await app.listen(Number(process.env.PORT || 3001), '127.0.0.1');
+  app.enableCors(buildCorsOptions());
+
+  setupSwagger(app);
+
+  const port = process.env.PORT ?? 3000;
+  await app.listen(port);
+
+  const logger = new Logger('Bootstrap');
+  logger.log(`Medios API running on http://localhost:${port}`);
 }
-void bootstrap().catch(() => { console.error('Backend startup failed. Check configuration and database availability.'); process.exitCode = 1; });
+
+void bootstrap();

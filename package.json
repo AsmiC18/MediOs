@@ -6,9 +6,10 @@
     "dev": "npm --prefix frontend run dev",
     "build": "npm --prefix frontend run build",
     "preview": "npm --prefix frontend run preview",
-    "dev:backend": "npm --prefix backend run dev",
+    "dev:backend": "npm --prefix backend run start:dev",
     "build:backend": "npm --prefix backend run build",
-    "start:backend": "npm --prefix backend start",
-    "test:backend": "npm --prefix backend test"
+    "start:backend": "npm --prefix backend run start:prod",
+    "test:backend": "npm --prefix backend test",
+    "worker:backend": "npm --prefix backend run start:worker"
   }
 }

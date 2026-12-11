@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "node_modules",
+    "test",
+    "dist",
+    "**/*spec.ts",
+    "**/jest-database-integration.setup.ts",
+    "**/jest-globals.d.ts",
+    "scripts",
+    "prisma/seed.ts"
+  ]
+}

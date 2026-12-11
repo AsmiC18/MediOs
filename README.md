@@ -9,11 +9,12 @@ MediOS/
     public/
     package.json
     vite.config.js
-  backend/           NestJS WhatsApp API and PostgreSQL integration
+  backend/           Full NestJS hospital API from upstream/vishnu
     src/
     prisma/
-    prisma.config.ts
     package.json
+  integrations/
+    whatsapp-prototype/  Preserved standalone WhatsApp API (not the main backend)
   package.json       Convenience commands; each app owns its dependencies/lockfile
 ```
 
@@ -32,10 +33,12 @@ From the repository root, `npm run dev`, `npm run build` and `npm run preview` f
 ```powershell
 cd backend
 npm ci
-npm run db:generate
+npm run prisma:generate
 npm run build
 ```
 
-Configure `backend/.env` using `backend/.env.example` before starting the API or running database commands. Prisma 7 reads its CLI connection URL from `backend/prisma.config.ts`; runtime connections use the PostgreSQL adapter. Node 22.12+ is required (Node 24 also supported).
+Configure `backend/.env` using `backend/.env.example` before starting the API or running database commands. The imported hospital backend uses its original Prisma 6 client and migration history. Run `npm run prisma:generate` in backend (not the prototype's `db:generate`). Node 22+ is required.
 
-See [backend setup](backend/README.md) and [WhatsApp integration handoff](backend/INTEGRATION.md) for PostgreSQL, Meta setup and remaining integration work. The frontend supports a demo mode and an optional API inbox; a working production WhatsApp integration has not yet been verified.
+See [backend setup](backend/README.md) and [merge integration notes](backend/MERGE_NOTES.md). API: http://localhost:3000; Swagger: http://localhost:3000/api/docs. Frontend: http://localhost:5173. Most frontend modules still use local/mock data; merging the backend does not automatically connect them.
+
+The standalone WhatsApp API and its Prisma 7 migrations are preserved in `integrations/whatsapp-prototype/`. Its optional frontend API mode still targets that prototype at port 3001, not the imported hospital backend. Do not apply prototype migrations to the hospital database. Central authentication, permissions and WhatsApp data models require an explicit integration before enabling that inbox against the hospital backend.

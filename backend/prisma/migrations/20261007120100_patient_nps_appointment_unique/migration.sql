@@ -1,0 +1,2 @@
+-- No-op: unique index "PatientNpsResponse_appointmentId_key" on "PatientNpsResponse"("appointmentId")
+-- was already created in migration 20261007120000_patient_engagement_foundation.

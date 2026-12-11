@@ -1,0 +1,14 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": ".",
+  "testEnvironment": "node",
+  "testRegex": "(e2e-spec|swagger\\.openapi\\.spec)\\.ts$",
+  "setupFiles": ["<rootDir>/e2e-database-env.ts"],
+  "transform": {
+    "^.+\\.(t|j)s$": "ts-jest"
+  },
+  "transformIgnorePatterns": [
+    "node_modules/(?!@nestjs/config/|@nestjs/jwt/|@nestjs/passport/|@nestjs/schedule/)"
+  ],
+  "testTimeout": 60000
+}

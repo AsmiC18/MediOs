@@ -1,0 +1,3 @@
+# Preserve migration checksums across Windows/Linux checkouts.
+backend/prisma/migrations/** -text
+integrations/whatsapp-prototype/prisma/migrations/** -text
