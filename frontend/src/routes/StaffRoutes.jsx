@@ -79,6 +79,20 @@ import EmergencyPage from "../features/departments/emergency/pages/EmergencyPage
 import OtSchedulingPage from "../features/departments/surgery/pages/OtSchedulingPage";
 import PreOpChecklistPage from "../features/departments/surgery/pages/PreOpChecklistPage";
 
+import SoapNoteEntryPage
+  from "../features/clinicalRecords/pages/SoapNoteEntryPage";
+
+import PrescriptionBuilderPage
+  from "../features/clinicalRecords/pages/PrescriptionBuilderPage";
+
+import ClinicalRecordsPage from
+  "../features/clinicalRecords/pages/ClinicalRecordsPage";
+
+import TriageIntakePage from "../features/departments/emergency/pages/TriageIntakePage";
+
+import ComingSoonPage from "../components/common/ComingSoonPage";
+
+
 const StaffRoutes = () => {
   return (
     <Routes>
@@ -176,9 +190,9 @@ const StaffRoutes = () => {
           element={<AttendanceDashboardPage />}
         />
 
-        <Route
+       <Route
           path="insurance"
-          element={<ClaimsDashboardPage />}
+          element={<ComingSoonPage moduleName="Insurance" />}
         />
 
        <Route
@@ -224,6 +238,11 @@ const StaffRoutes = () => {
           path="departments/emergency"
           element={<EmergencyPage />}
         />
+
+        <Route
+          path="departments/emergency/triage-intake"
+          element={<TriageIntakePage />}
+        />
         <Route
           path="departments/surgery"
           element={<OtSchedulingPage />}
@@ -233,6 +252,36 @@ const StaffRoutes = () => {
           path="departments/surgery/pre-op-checklist"
           element={<PreOpChecklistPage />}
         />
+
+       <Route
+          path="clinical-records"
+          element={<ClinicalRecordsPage />}
+        />
+
+        <Route
+          path="clinical-records/notes"
+          element={<SoapNoteEntryPage />}
+        />
+
+        <Route
+          path="clinical-records/prescriptions"
+          element={<PrescriptionBuilderPage />}
+        />
+        <Route
+          path="insurance"
+          element={<ComingSoonPage moduleName="Insurance" />}
+        />
+
+        <Route
+          path="follow-up"
+          element={<ComingSoonPage moduleName="Follow-ups" />}
+        />
+
+        <Route
+          path="reports"
+          element={<ComingSoonPage moduleName="Reports" />}
+        />
+                
 
       </Route>
 
