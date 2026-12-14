@@ -1,0 +1,25 @@
+.patient-api-fieldset { padding: 0; margin: 0; min-width: 0; border: 0; }
+.patient-api-form label.form-field { font-size: 14px; font-weight: 600; }
+.patient-api-form label.form-field :is(input, select, textarea) { font-weight: 400; }
+.patient-api-form .form-field input:focus-visible, .patient-api-form .form-field select:focus-visible, .patient-api-form .form-field textarea:focus-visible { outline: 2px solid #0b4741; outline-offset: 2px; }
+.patient-api-note { color: #52615f; line-height: 1.6; }
+.patient-api-notice { background: #e7f0e8; color: #17543e; border: 1px solid #9eb7a3; border-radius: 7px; padding: 14px 18px; }
+.patient-contact-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 14px; align-items: end; margin-bottom: 18px; }
+.patient-api-search { display: flex; align-items: end; flex-wrap: wrap; gap: 14px; }
+.patient-api-search > label:first-child { flex: 1; min-width: 200px; }
+.patient-api-state { padding: 25px; text-align: center; }
+.patient-api-pagination { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; padding: 16px; }
+.patient-api-pagination span { margin-right: auto; }
+.patient-api-id { overflow-wrap: anywhere; font-size: 12px; }
+.patient-api-history-value { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.patient-api-history { padding: 14px 0; border-bottom: 1px solid #daddd2; }
+.patient-api-history:last-child { border-bottom: 0; }
+.patient-api-history summary { cursor: pointer; color: #0b4741; }
+.patient-api-profile .patient-detail strong { overflow-wrap: anywhere; }
+.patient-api-profile .profile-section-header { flex-wrap: wrap; gap: 14px; }
+.patient-api-profile .patient-profile-header p { overflow-wrap: anywhere; }
+.patient-api-profile button:disabled, .patient-api-form button:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 700px) {
+  .patient-contact-row { grid-template-columns: 1fr; }
+  .patient-api-search > label { width: 100%; }
+}
