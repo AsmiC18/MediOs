@@ -1,76 +1,40 @@
-import React, { createContext, useContext, useState } from "react";
-
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { authService } from "../services/authService";
 const AuthContext = createContext(null);
-
-const MOCK_USER = {
-  id: "U001",
-  name: "Dr. Arun Kumar",
-  email: "arun@medios.com",
-  role: "doctor",
-
-  permissions: [
-    "dashboard.view",
-    "patients.view",
-    "patients.create",
-    "patients.edit",
-    "appointments.view",
-    "appointments.create",
-    "clinical.view",
-    "clinical.edit",
-    "whatsapp.inbox.view",
-    "whatsapp.inbox.reply",
-    "whatsapp.inbox.assign",
-    "whatsapp.inbox.resolve",
-    "whatsapp.templates.view",
-    "whatsapp.templates.manage",
-    "whatsapp.broadcasts.view",
-    "whatsapp.broadcasts.send",
-  ],
-
-  branches: [
-    {
-      id: "B001",
-      name: "MediOS Main Branch",
-      location: "Vellore",
-    },
-  ],
-};
-
-export const AuthProvider = ({ children }) => {
+export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(false);
-
-  const login = async (email, password) => {
-    setLoading(true);
-
-    // Temporary mock authentication.
-    // Backend will replace this later.
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    setUser(MOCK_USER);
-    setLoading(false);
-
-    return MOCK_USER;
+  const [initializing, setInitializing] = useState(true);
+  const [sessionError, setSessionError] = useState("");
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = authService.subscribe(setUser);
+    authService.restore().catch(error => { if (active) setSessionError(error.message); })
+      .finally(() => { if (active) setInitializing(false); });
+    return () => { active = false; unsubscribe(); };
+  }, []);
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    const check = () => {
+      if (document.visibilityState === "hidden") return;
+      authService.restore().catch(error => { if (active) setSessionError(error.message); });
+    };
+    const timer = setInterval(check, 60000);
+    document.addEventListener("visibilitychange", check);
+    return () => { active = false; clearInterval(timer); document.removeEventListener("visibilitychange", check); };
+  }, [user?.id]);
+  const login = async credentials => {
+    setLoading(true); setSessionError("");
+    try { return await authService.login(credentials); }
+    finally { setLoading(false); }
   };
-
-  const logout = () => {
-    setUser(null);
+  const logout = async () => {
+    setLoading(true); setSessionError("");
+    try { await authService.logout(); }
+    catch (error) { setSessionError(error.message); }
+    finally { setLoading(false); }
   };
-
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        setUser,
-        login,
-        logout,
-        loading,
-        isAuthenticated: !!user,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
-};
-
+  return <AuthContext.Provider value={{ user, login, logout, loading, initializing, sessionError, isAuthenticated: !!user }}>{children}</AuthContext.Provider>;
+}
 export const useAuth = () => useContext(AuthContext);

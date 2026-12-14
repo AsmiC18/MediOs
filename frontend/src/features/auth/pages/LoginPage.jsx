@@ -1,34 +1,38 @@
 
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import { landingPath } from "../../../routes/staffPermissions";
 import { useAuth } from "../../../context/AuthContext";
 
 const LoginPage = () => {
   const navigate = useNavigate();
-  const { login, loading } = useAuth();
+  const { login, loading, initializing, user, sessionError } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  const [hospitalCode, setHospitalCode] = useState("");
   const [error, setError] = useState("");
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
 
-    if (!email.trim() || !password) {
-      setError("Please enter your email and password.");
+    if (!hospitalCode.trim() || !email.trim() || !password) {
+      setError("Please enter your hospital code, email and password.");
       return;
     }
 
     try {
-      await login(email.trim(), password, rememberMe);
-      navigate("/staff/dashboard", { replace: true });
-    } catch {
-      setError("Unable to log in. Please check your credentials.");
+      const staff = await login({ hospitalCode: hospitalCode.trim(), email: email.trim(), password });
+      navigate(landingPath(staff), { replace: true });
+    } catch (error) {
+      setError(error.message || "Unable to log in. Please check your credentials.");
     }
   };
+
+  if (initializing) return <p role="status">Checking your session...</p>;
+  if (user) return <Navigate to={landingPath(user)} replace />;
 
   return (
     <main className="auth-page">
@@ -79,6 +83,12 @@ const LoginPage = () => {
               onSubmit={handleSubmit}
             >
 
+              <div className="login-field">
+                <label htmlFor="hospital-code">Hospital code</label>
+                <input id="hospital-code" name="hospitalCode" value={hospitalCode}
+                  onChange={event => setHospitalCode(event.target.value)} placeholder="Enter your hospital code"
+                  autoComplete="organization" required disabled={loading} />
+              </div>
               {/* Email */}
 
               <div className="login-field">
@@ -146,31 +156,16 @@ const LoginPage = () => {
                 </div>
               </div>
 
-              {/* Remember me */}
-
-              <div className="login-options">
-                <label className="login-remember">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(event) =>
-                      setRememberMe(event.target.checked)
-                    }
-                    disabled={loading}
-                  />
-
-                  <span>Remember me</span>
-                </label>
-              </div>
+              <p>Your session is retained in this browser tab. Close the tab or sign out when finished.</p>
 
               {/* Error */}
 
-              {error && (
+              {(error || sessionError) && (
                 <div
                   className="login-error"
                   role="alert"
                 >
-                  {error}
+                  {error || sessionError}
                 </div>
               )}
 
@@ -189,8 +184,8 @@ const LoginPage = () => {
             {/* Signup */}
 
             <div className="login-signup">
-              <span>Don't have an account?</span>
-              <Link to="/signup">Sign up</Link>
+              <span>Staff accounts are provided by your hospital administrator.</span>
+              <Link to="/signup">Account access information</Link>
             </div>
 
           </div>

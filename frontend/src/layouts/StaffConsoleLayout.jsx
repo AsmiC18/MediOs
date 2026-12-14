@@ -1,8 +1,12 @@
 
 import { useState } from "react";
+import { useAuth } from "../context/AuthContext";
+import { requiredPermission } from "../routes/staffPermissions";
 import { NavLink, Outlet } from "react-router-dom";
 
 export default function StaffConsoleLayout() {
+  const { user, logout, loading } = useAuth();
+  const visible = item => user?.permissions?.includes(requiredPermission(item.path));
   const [departmentsOpen, setDepartmentsOpen] = useState(true);
 
   const navItems = [
@@ -40,7 +44,7 @@ export default function StaffConsoleLayout() {
         </div>
 
         <nav className="sidebar-nav">
-          {navItems.map((item) => (
+          {navItems.filter(visible).map((item) => (
             <NavLink
               key={item.path}
               to={item.path}
@@ -50,7 +54,7 @@ export default function StaffConsoleLayout() {
             </NavLink>
           ))}
 
-          <div className="sidebar-departments">
+          {departments.some(visible) && <div className="sidebar-departments">
             <button
               type="button"
               className={`departments-toggle ${departmentsOpen ? "open" : ""}`}
@@ -64,7 +68,7 @@ export default function StaffConsoleLayout() {
 
             {departmentsOpen && (
               <div className="department-submenu">
-                {departments.map((department) => (
+                {departments.filter(visible).map((department) => (
                   <NavLink
                     key={department.path}
                     to={department.path}
@@ -75,9 +79,9 @@ export default function StaffConsoleLayout() {
                 ))}
               </div>
             )}
-          </div>
+          </div>}
 
-          {bottomNavItems.map((item) => (
+          {bottomNavItems.filter(visible).map((item) => (
             <NavLink
               key={item.path}
               to={item.path}
@@ -93,7 +97,7 @@ export default function StaffConsoleLayout() {
         <header className="navbar">
           <div className="navbar-left">
             <button className="branch-switcher">
-              Main Branch ▾
+              {user?.branchId ? `Branch ${user.branchId}` : "Hospital access"}
             </button>
           </div>
 
@@ -102,7 +106,8 @@ export default function StaffConsoleLayout() {
               Notifications
             </button>
 
-            <span className="staff-role">Admin</span>
+            <span className="staff-role">{user?.name}  -  {user?.role}</span>
+            <button type="button" className="secondary-action" onClick={logout} disabled={loading}>Sign out</button>
           </div>
         </header>
 

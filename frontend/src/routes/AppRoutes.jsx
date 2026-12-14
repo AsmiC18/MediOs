@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 
 import LoginPage from "../features/auth/pages/LoginPage";
 import StaffRoutes from "./StaffRoutes";
+import RequireAuth from "./RequireAuth";
 import SignupPage from "../features/auth/pages/SignupPage";
 
 const AppRoutes = () => {
@@ -17,7 +18,7 @@ const AppRoutes = () => {
 
       <Route
         path="/staff/*"
-        element={<StaffRoutes />}
+        element={<RequireAuth><StaffRoutes /></RequireAuth>}
       />
 
       <Route
