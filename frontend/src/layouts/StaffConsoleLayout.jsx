@@ -32,6 +32,7 @@ export default function StaffConsoleLayout() {
     { label: "Clinical Records", path: "/staff/clinical-records" },
     { label: "Follow-ups", path: "/staff/follow-up" },
     { label: "Reports", path: "/staff/reports" },
+    { label: "Staff management", path: "/staff/settings/staff" },
     { label: "Settings", path: "/staff/settings/abdm" },
   ];
 

@@ -3,6 +3,7 @@ import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 
 import StaffConsoleLayout from "../layouts/StaffConsoleLayout";
+import StaffManagementPage from "../features/staffManagement/pages/StaffManagementPage";
 
 // Reports
 import DailyDashboardPage
@@ -123,6 +124,7 @@ const StaffRoutes = () => {
   return (
     <Routes>
       <Route element={<StaffConsoleLayout />}>
+        <Route path="settings/staff" element={<StaffManagementPage />} />
 
         {/* Default route */}
         <Route

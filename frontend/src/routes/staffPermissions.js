@@ -16,6 +16,7 @@ export const staffPermissions = [
   ["/staff/follow-up", "patients:engagement:read"],
   ["/staff/reports", "reports:read"],
   ["/staff/settings/abdm", "abdm:read"],
+  ["/staff/settings/staff", "users:read"],
   ["/staff/abdm", "abdm:read"],
 ];
 export const requiredPermission = path => staffPermissions.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`))?.[1];

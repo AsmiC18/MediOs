@@ -1,0 +1,47 @@
+.staff-management { max-width: 1440px; margin: 0 auto; }
+.staff-toolbar, .staff-list, .staff-dialog { background: #faf9f5; border: 1px solid #c9ccc3; border-radius: 10px; }
+.staff-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 14px; padding: 20px; margin: 24px 0; }
+.staff-toolbar .staff-field:first-child { flex: 1; min-width: 200px; }
+.staff-field { display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-weight: 600; }
+.staff-field input, .staff-field select { width: 100%; min-height: 43px; padding: 10px 12px; border: 1px solid #aab6ad; border-radius: 6px; background: #fff; color: #073b3a; font: inherit; font-weight: 400; }
+.staff-management button:focus-visible, .staff-dialog button:focus-visible, .staff-field :is(input, select):focus-visible { outline: 3px solid #a84f3d; outline-offset: 3px; }
+.staff-management button:disabled, .staff-dialog button:disabled { opacity: .55; cursor: not-allowed; }
+.staff-field small, .staff-muted { color: #52615f; font-weight: 400; line-height: 1.6; }
+.staff-list { overflow: hidden; }
+.staff-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 22px; }
+.staff-list-heading h2 { margin: 0; font-size: 19px; }
+.staff-table-scroll { overflow-x: auto; }
+.staff-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
+.staff-table th { background: #eeeee5; font-weight: 600; }
+.staff-table :is(th, td) { padding: 16px 20px; border-top: 1px solid #daddd2; vertical-align: middle; }
+.staff-table td small { display: block; margin-top: 5px; color: #52615f; }
+.staff-table td:nth-child(2) { overflow-wrap: anywhere; min-width: 170px; }
+.staff-row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.staff-status { display: inline-block; padding: 5px 9px; border-radius: 5px; text-transform: capitalize; background: #ecebe4; color: #52615f; }
+.staff-status-active { background: #e0ece3; color: #17543e; }
+.staff-status-suspended { background: #f5e5de; color: #853d2e; }
+.staff-list-state { padding: 32px 22px; text-align: center; color: #52615f; }
+.staff-pagination { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; padding: 18px 22px; border-top: 1px solid #daddd2; }
+.staff-pagination span { margin-right: auto; }
+.staff-alert { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; border: 1px solid #c9ccc3; background: #f0f0e8; border-radius: 7px; padding: 12px 15px; margin: 14px 0; line-height: 1.5; }
+.staff-error { border-color: #c99e93; background: #f9eae5; color: #853d2e; }
+.staff-success { border-color: #9eb7a3; background: #e7f0e8; color: #17543e; }
+.staff-dismiss { margin-left: auto; border: 0; background: none; text-decoration: underline; color: inherit; }
+.staff-dialog { color: #073b3a; width: min(650px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); padding: 25px; }
+.staff-dialog::backdrop { background: rgb(7 59 58 / 38%); }
+.staff-dialog-header { display: flex; justify-content: space-between; align-items: start; gap: 18px; }
+.staff-dialog-header h2 { font-size: 23px; margin: 0; overflow-wrap: anywhere; }
+.staff-editor-section { padding: 16px 0 24px; border-bottom: 1px solid #daddd2; }
+.staff-editor-section:last-child { border-bottom: 0; padding-bottom: 0; }
+.staff-editor-section h3 { margin: 0 0 16px; font-size: 17px; }
+.staff-fields { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px; }
+.staff-editor-section > .staff-field { margin-bottom: 16px; }
+.staff-editor-section > button { margin-top: 17px; }
+.staff-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+@media (max-width: 650px) {
+  .staff-management .patient-page-header { flex-direction: column; gap: 16px; }
+  .staff-fields { grid-template-columns: 1fr; }
+  .staff-toolbar { align-items: stretch; }
+  .staff-toolbar .staff-field { width: 100%; }
+  .staff-dialog { padding: 20px; }
+}
