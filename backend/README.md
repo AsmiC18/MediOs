@@ -26,6 +26,37 @@ npm run start:dev
 
 Demo staff login after seed: email `admin@test.com`, hospital code `DEMO`, and the password you configured in `SEED_ADMIN_PASSWORD`.
 
+### Local preview with a configured database
+
+After configuring `.env`, applying migrations and running the development seed:
+
+```bash
+npm run build
+npm run start:local
+```
+
+`start:local` loads `.env` before importing application modules. This is necessary
+because JWT configuration is evaluated during module imports. The command uses
+the compiled application; run `npm run build` again after backend source changes.
+Keep `.env` private: it contains the database password, signing and encryption
+keys, and your local seed password. It is excluded from Git.
+
+For a native PostgreSQL installation, use the same host port (`5433`) and matching
+credentials in `DATABASE_URL`. A portable Windows installation can live under
+the ignored `var/local-postgres` directory. Start its existing database with:
+
+```powershell
+# Run from backend; assumes the portable binaries and database were initialized.
+& .\var\local-postgres\pgsql\bin\pg_ctl.exe start -D .\var\local-postgres\data -l .\var\local-postgres\postgres.log
+# Stop the local database when finished (stored data is retained):
+& .\var\local-postgres\pgsql\bin\pg_ctl.exe stop -D .\var\local-postgres\data -m fast
+```
+
+Allow the frontend's actual origin in `CORS_ORIGINS` (including its port). Open
+`http://localhost:3000/health` to confirm `database: "up"`. External payments use
+`RAZORPAY_MOCK_MODE=true` for local testing; keep ABDM and background scheduling
+disabled until those integrations are being tested explicitly.
+
 PostgreSQL is published on host port **5433** so it does not collide with a local Postgres install on 5432.
 
 Then open:
