@@ -7,11 +7,17 @@ import {
   IsUUID,
   Max,
   Min,
+  MaxLength,
 } from 'class-validator';
 import { Gender, PatientAtRiskStatus } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 
 export class PatientQueryDto {
+  @IsString()
+  @MaxLength(200)
+  @IsOptional()
+  search?: string;
+
   @IsString()
   @IsOptional()
   phone?: string;

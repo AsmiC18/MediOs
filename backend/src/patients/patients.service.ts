@@ -196,9 +196,22 @@ export class PatientsService {
     hospitalId: string,
     query: PatientQueryDto,
   ): Prisma.PatientWhereInput {
+    const search = query.search?.trim();
+    const digits = search?.replace(/\D/g, '');
     return {
       hospitalId,
       mergedIntoPatientId: null,
+      ...(search && {
+        OR: [
+          { AND: search.split(/\s+/).map(token => ({ OR: [
+            { firstName: { contains: token, mode: 'insensitive' as const } },
+            { lastName: { contains: token, mode: 'insensitive' as const } },
+          ] })) },
+          { email: { contains: search, mode: 'insensitive' as const } },
+          { id: { contains: search, mode: 'insensitive' as const } },
+          ...(digits && /^[+\d\s()-]+$/.test(search) ? [{ phone: { contains: digits } }] : []),
+        ],
+      }),
       ...(query.phone !== undefined && {
         phone: (() => {
           const canonical = tryCanonicalizePatientPhone(query.phone);
