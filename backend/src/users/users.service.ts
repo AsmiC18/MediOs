@@ -193,6 +193,8 @@ export class UsersService {
       throw new NotFoundException('Role not found');
     }
 
+    await this.assertActorCanAssignRole(actor, role.id);
+
     const branchId = resolveCreateBranchId(actor, dto.branchId) ?? null;
     if (branchId) {
       await this.validateActiveBranch(actor.hospitalId, branchId);
@@ -361,14 +363,7 @@ export class UsersService {
     userId: string,
     dto: AssignUserRoleDto,
   ) {
-    const targetUser = await this.prisma.user.findFirst({
-      where: { id: userId, hospitalId: actor.hospitalId },
-      include: { role: true },
-    });
-
-    if (!targetUser) {
-      throw new NotFoundException('User not found');
-    }
+    const targetUser = await this.findOwnedUserRecord(actor, userId);
 
     const newRole = await this.prisma.role.findFirst({
       where: { id: dto.roleId, hospitalId: actor.hospitalId },
@@ -453,7 +448,7 @@ export class UsersService {
           'Cannot change branch assignment for users outside your branch',
         );
       }
-      if (nextBranchId !== null && nextBranchId !== actorBranchId) {
+      if (nextBranchId !== actorBranchId) {
         throw new ForbiddenException(
           'Branch-scoped administrators can only assign their own branch',
         );
