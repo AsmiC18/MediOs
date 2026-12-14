@@ -29,15 +29,15 @@ export class UpdatePatientDto {
 
   @IsEmail()
   @IsOptional()
-  email?: string;
+  email?: string | null;
 
   @IsDateString()
   @IsOptional()
-  dateOfBirth?: string;
+  dateOfBirth?: string | null;
 
   @IsEnum(Gender)
   @IsOptional()
-  gender?: Gender;
+  gender?: Gender | null;
 
   @IsString()
   @IsOptional()

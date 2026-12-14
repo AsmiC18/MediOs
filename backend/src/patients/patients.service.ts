@@ -520,7 +520,7 @@ export class PatientsService {
           ...(dto.lastName !== undefined && { lastName: dto.lastName }),
           ...(dto.email !== undefined && { email: dto.email }),
           ...(dto.dateOfBirth !== undefined && {
-            dateOfBirth: new Date(dto.dateOfBirth),
+            dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : null,
           }),
           ...(dto.gender !== undefined && { gender: dto.gender }),
           ...(dto.abhaId !== undefined && { abhaId: dto.abhaId }),
