@@ -1,396 +1,91 @@
-
-import React, { useMemo, useState } from "react";
-import CalendarView from "../components/CalendarView";
-
-const initialAppointments = [
-  {
-    id: "A001",
-    time: "09:00",
-    endTime: "09:30",
-    patient: "Arun Kumar",
-    patientId: "P001",
-    doctor: "Dr. Meera Nair",
-    department: "General Medicine",
-    status: "Scheduled",
-    room: "Room 101",
-  },
-  {
-    id: "A002",
-    time: "10:00",
-    endTime: "10:30",
-    patient: "Priya Menon",
-    patientId: "P002",
-    doctor: "Dr. Vikram Rao",
-    department: "Cardiology",
-    status: "Scheduled",
-    room: "Room 203",
-  },
-  {
-    id: "A003",
-    time: "11:00",
-    endTime: "11:30",
-    patient: "Suresh Raina",
-    patientId: "P003",
-    doctor: "Dr. Meera Nair",
-    department: "General Medicine",
-    status: "Completed",
-    room: "Room 101",
-  },
-  {
-    id: "A004",
-    time: "11:30",
-    endTime: "12:00",
-    patient: "Ananya Sharma",
-    patientId: "P004",
-    doctor: "Dr. Vikram Rao",
-    department: "Cardiology",
-    status: "Scheduled",
-    room: "Room 203",
-  },
-  {
-    id: "A005",
-    time: "14:00",
-    endTime: "14:30",
-    patient: "Rahul Kumar",
-    patientId: "P005",
-    doctor: "Dr. Meera Nair",
-    department: "General Medicine",
-    status: "Scheduled",
-    room: "Room 101",
-  },
-];
-
-const doctors = [
-  "Dr. Meera Nair",
-  "Dr. Vikram Rao",
-];
-
-const departments = [
-  "General Medicine",
-  "Cardiology",
-];
-
-const availableTimes = [
-  "09:00", "09:30", "10:00", "10:30",
-  "11:00", "11:30", "12:00", "12:30",
-  "13:00", "13:30", "14:00", "14:30",
-  "15:00", "15:30", "16:00", "16:30",
-];
-
-const emptyForm = {
-  patient: "",
-  patientId: "",
-  doctor: doctors[0],
-  department: departments[0],
-  time: "12:30",
-  room: "Room 101",
-};
+import { useEffect, useMemo, useState } from "react";
+import { useAuth } from "../../../context/AuthContext.jsx";
+import { schedulingService } from "../../../services/schedulingService.js";
+import { staffService } from "../../../services/staffService.js";
+import { calendarWindow, dateKey, dateLabel, navigateDate } from "../schedulingData.js";
+import CalendarView from "../components/CalendarView.jsx";
+import AppointmentEditor from "../components/AppointmentEditor.jsx";
+import AppointmentDetails from "../components/AppointmentDetails.jsx";
+import ResourceEditor from "../components/ResourceEditor.jsx";
+import "../scheduling.css";
 
 export default function CalendarPage() {
+  const { user } = useAuth();
+  const canManage = user.permissions.includes("scheduling:manage");
+  const canReadPatients = user.permissions.includes("patients:read");
+  const canReadBranches = user.permissions.includes("branches:read");
+  const [date, setDate] = useState(dateKey());
   const [view, setView] = useState("day");
-  const [doctorFilter, setDoctorFilter] = useState("All");
-  const [departmentFilter, setDepartmentFilter] = useState("All");
-  const [appointments, setAppointments] = useState(initialAppointments);
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState(emptyForm);
+  const [status, setStatus] = useState("");
+  const [branchId, setBranchId] = useState(user.branchId || "");
+  const [resourceId, setResourceId] = useState("");
+  const [appointments, setAppointments] = useState([]);
+  const [resources, setResources] = useState([]);
+  const [branches, setBranches] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [lookupLoading, setLookupLoading] = useState(true);
   const [error, setError] = useState("");
-
-  const filteredAppointments = useMemo(() => {
-    return appointments.filter((appointment) => {
-      const doctorMatches =
-        doctorFilter === "All" ||
-        appointment.doctor === doctorFilter;
-
-      const departmentMatches =
-        departmentFilter === "All" ||
-        appointment.department === departmentFilter;
-
-      return doctorMatches && departmentMatches;
+  const [lookupError, setLookupError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [lookupRevision, setLookupRevision] = useState(0);
+  const [notice, setNotice] = useState("");
+  const [editor, setEditor] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [resourceEditor, setResourceEditor] = useState(false);
+  const window = useMemo(() => calendarWindow(date, view), [date, view]);
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError("");
+    schedulingService.appointments({ startAt: window.startAt, endAt: window.endAt, status, branchId }).then(data => {
+      if (!active) return;
+      if (!Array.isArray(data)) throw new Error("Invalid appointment list response.");
+      setAppointments(data);
+    }).catch(error => { if (active) setError(error.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [window, status, branchId, revision]);
+  useEffect(() => {
+    let active = true;
+    setLookupLoading(true); setLookupError("");
+    Promise.allSettled([schedulingService.resources(), canReadBranches ? staffService.branches() : Promise.resolve([])]).then(([resourceResult, branchResult]) => {
+      if (!active) return;
+      const resourcesOk = resourceResult.status === "fulfilled" && Array.isArray(resourceResult.value);
+      const branchesOk = branchResult.status === "fulfilled" && Array.isArray(branchResult.value);
+      setResources(resourcesOk ? resourceResult.value : []); setBranches(branchesOk ? branchResult.value : []);
+      if (!resourcesOk || !branchesOk) setLookupError("Resource or branch options could not be loaded. Retry options before booking.");
+      setLookupLoading(false);
     });
-  }, [appointments, doctorFilter, departmentFilter]);
-
-  function updateField(event) {
-    const { name, value } = event.target;
-
-    setForm((current) => ({
-      ...current,
-      [name]: value,
-    }));
-
-    setError("");
-  }
-
-  function handleSubmit(event) {
-    event.preventDefault();
-
-    if (!form.patient.trim() || !form.patientId.trim()) {
-      setError("Enter the patient's name and patient ID.");
-      return;
-    }
-
-    const slotTaken = appointments.some(
-      (appointment) =>
-        appointment.time === form.time &&
-        appointment.doctor === form.doctor &&
-        appointment.status !== "Cancelled"
-    );
-
-    if (slotTaken) {
-      setError(
-        "This doctor already has an appointment at that time. Choose another time."
-      );
-      return;
-    }
-
-    const newAppointment = {
-      id: `A${Date.now()}`,
-      patient: form.patient.trim(),
-      patientId: form.patientId.trim(),
-      doctor: form.doctor,
-      department: form.department,
-      time: form.time,
-      endTime: (() => {
-        const [hours, minutes] = form.time.split(":").map(Number);
-        const end = new Date(2000, 0, 1, hours, minutes + 30);
-        return `${String(end.getHours()).padStart(2, "0")}:${String(
-          end.getMinutes()
-        ).padStart(2, "0")}`;
-      })(),
-      room: form.room.trim() || "Room 101",
-      status: "Scheduled",
-    };
-
-    setAppointments((current) =>
-      [...current, newAppointment].sort((a, b) =>
-        a.time.localeCompare(b.time)
-      )
-    );
-
-    setDoctorFilter("All");
-    setDepartmentFilter("All");
-    setForm(emptyForm);
-    setError("");
-    setShowForm(false);
-  }
-
-  return (
-    <div className="scheduling-page">
-      <div className="page-title-row">
-        <div>
-          <h1>Scheduling</h1>
-          <p>
-            Manage appointments, doctors, rooms and scheduling conflicts.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          className="primary-action"
-          onClick={() => {
-            setError("");
-            setShowForm(true);
-          }}
-        >
-          + New Appointment
-        </button>
-      </div>
-
-      <section className="schedule-toolbar">
-        <div className="schedule-filters">
-          <div className="schedule-filter">
-            <label>Doctor</label>
-            <select
-              value={doctorFilter}
-              onChange={(event) => setDoctorFilter(event.target.value)}
-            >
-              <option value="All">All</option>
-              {[...new Set(appointments.map((a) => a.doctor))].map(
-                (doctor) => (
-                  <option key={doctor} value={doctor}>
-                    {doctor}
-                  </option>
-                )
-              )}
-            </select>
-          </div>
-
-          <div className="schedule-filter">
-            <label>Department</label>
-            <select
-              value={departmentFilter}
-              onChange={(event) => setDepartmentFilter(event.target.value)}
-            >
-              <option value="All">All</option>
-              {[...new Set(appointments.map((a) => a.department))].map(
-                (department) => (
-                  <option key={department} value={department}>
-                    {department}
-                  </option>
-                )
-              )}
-            </select>
-          </div>
-        </div>
-
-        <div className="calendar-view-switcher">
-          {["day", "week", "month"].map((option) => (
-            <button
-              type="button"
-              key={option}
-              className={view === option ? "selected" : ""}
-              onClick={() => setView(option)}
-            >
-              {option.charAt(0).toUpperCase() + option.slice(1)}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <CalendarView
-        view={view}
-        appointments={filteredAppointments}
-      />
-
-      {showForm && (
-        <div
-          className="appointment-modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setShowForm(false);
-            }
-          }}
-        >
-          <section
-            className="appointment-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="appointment-modal-title"
-          >
-            <div className="appointment-modal-header">
-              <div>
-                <h2 id="appointment-modal-title">New Appointment</h2>
-                <p>Enter the patient's appointment details.</p>
-              </div>
-
-              <button
-                type="button"
-                className="appointment-modal-close"
-                aria-label="Close"
-                onClick={() => setShowForm(false)}
-              >
-                ×
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit}>
-              <div className="appointment-form-grid">
-                <div className="appointment-form-field">
-                  <label htmlFor="patient">Patient Name</label>
-                  <input
-                    id="patient"
-                    name="patient"
-                    value={form.patient}
-                    onChange={updateField}
-                    placeholder="Enter patient name"
-                    required
-                  />
-                </div>
-
-                <div className="appointment-form-field">
-                  <label htmlFor="patientId">Patient ID</label>
-                  <input
-                    id="patientId"
-                    name="patientId"
-                    value={form.patientId}
-                    onChange={updateField}
-                    placeholder="e.g. P006"
-                    required
-                  />
-                </div>
-
-                <div className="appointment-form-field">
-                  <label htmlFor="doctor">Doctor</label>
-                  <select
-                    id="doctor"
-                    name="doctor"
-                    value={form.doctor}
-                    onChange={updateField}
-                  >
-                    {doctors.map((doctor) => (
-                      <option key={doctor} value={doctor}>
-                        {doctor}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="appointment-form-field">
-                  <label htmlFor="department">Department</label>
-                  <select
-                    id="department"
-                    name="department"
-                    value={form.department}
-                    onChange={updateField}
-                  >
-                    {departments.map((department) => (
-                      <option key={department} value={department}>
-                        {department}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="appointment-form-field">
-                  <label htmlFor="time">Time</label>
-                  <select
-                    id="time"
-                    name="time"
-                    value={form.time}
-                    onChange={updateField}
-                  >
-                    {availableTimes.map((time) => (
-                      <option key={time} value={time}>
-                        {time}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="appointment-form-field">
-                  <label htmlFor="room">Room</label>
-                  <input
-                    id="room"
-                    name="room"
-                    value={form.room}
-                    onChange={updateField}
-                    placeholder="e.g. Room 101"
-                  />
-                </div>
-              </div>
-
-              {error && (
-                <p className="appointment-form-error" role="alert">
-                  {error}
-                </p>
-              )}
-
-              <div className="appointment-form-actions">
-                <button
-                  type="button"
-                  className="appointment-cancel-button"
-                  onClick={() => setShowForm(false)}
-                >
-                  Cancel
-                </button>
-
-                <button type="submit" className="primary-action">
-                  Save Appointment
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
-      )}
+    return () => { active = false; };
+  }, [lookupRevision, canReadBranches]);
+  const visible = appointments.filter(appointment => !resourceId || appointment.resources.some(link => link.resourceId === resourceId));
+  const saved = (appointment, message = "Appointment saved.") => {
+    setNotice(message); setDate(dateKey(appointment.startAt)); setStatus(""); setResourceId(""); setRevision(value => value + 1);
+  };
+  return <div className="connected-scheduling">
+    <header className="patient-page-header"><div><h1>Scheduling</h1><p>Appointments, doctors, rooms and resource reservations.</p></div>
+      {canManage && <div className="scheduling-buttons"><button className="secondary-action" disabled={lookupLoading} onClick={() => setResourceEditor(true)}>Add resource</button><button className="primary-action" disabled={!canReadPatients || lookupLoading || !resources.some(resource => resource.status === "ACTIVE")} onClick={() => setEditor({ appointment: null })}>New appointment</button></div>}
+    </header>
+    <p className="scheduling-note">All calendar times use India Standard Time (UTC+05:30).</p>
+    {notice && <p role="status" className="scheduling-notice">{notice}</p>}
+    {canManage && !canReadPatients && <p className="scheduling-note">Booking a new appointment requires permission to search patient records. Existing appointments can still be managed.</p>}
+    {lookupError && <p className="scheduling-error" role="alert">{lookupError} <button className="secondary-action" disabled={lookupLoading} onClick={() => setLookupRevision(value => value + 1)}>Retry options</button></p>}
+    {!lookupLoading && !lookupError && !resources.length && <p className="scheduling-note">No scheduling resources exist yet.{canManage ? " Add a doctor or room resource to start booking." : " Ask an administrator to configure scheduling resources."}</p>}
+    <div className="scheduling-toolbar">
+      <label className="scheduling-field">Calendar date<input aria-label="Calendar date" type="date" value={date} onChange={event => { if (event.target.value) setDate(event.target.value); }} /></label>
+      <label className="scheduling-field">Calendar view<select aria-label="Calendar view" value={view} onChange={event => setView(event.target.value)}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label>
+      <label className="scheduling-field">Appointment status<select aria-label="Appointment status" value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option><option value="SCHEDULED">Scheduled</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option><option value="NO_SHOW">No-show</option></select></label>
+      <label className="scheduling-field">Resource filter<select aria-label="Resource filter" value={resourceId} onChange={event => setResourceId(event.target.value)}><option value="">All resources</option>{resources.map(resource => <option value={resource.id} key={resource.id}>{resource.name}{resource.status !== "ACTIVE" ? " (inactive)" : ""}</option>)}</select></label>
+      {!user.branchId && canReadBranches && <label className="scheduling-field">Branch filter<select aria-label="Branch filter" value={branchId} onChange={event => setBranchId(event.target.value)}><option value="">All permitted branches</option>{branches.map(branch => <option value={branch.id} key={branch.id}>{branch.name}</option>)}</select></label>}
+      <button className="secondary-action" disabled={loading} onClick={() => { setRevision(value => value + 1); setLookupRevision(value => value + 1); }}>Refresh calendar</button>
     </div>
-  );
+    <section className="scheduling-calendar" aria-busy={loading}>
+      <header className="scheduling-calendar-heading"><div><h2>{view === "month" ? dateLabel(`${date.slice(0,7)}-01`).replace(/^1 /, "") : view === "week" ? `${dateLabel(window.days[0])} – ${dateLabel(window.days[6])}` : dateLabel(date)}</h2><small>{visible.length} appointments in this view</small></div>
+        <div className="scheduling-buttons"><button className="secondary-action" onClick={() => setDate(previous => navigateDate(previous, view, -1))}>Previous period</button><button className="secondary-action" onClick={() => setDate(dateKey())}>Today</button><button className="secondary-action" onClick={() => setDate(previous => navigateDate(previous, view, 1))}>Next period</button></div>
+      </header>
+      {loading ? <p className="scheduling-state" role="status">Loading appointments...</p> : error ? <div className="scheduling-state" role="alert"><p>{error}</p><button className="secondary-action" onClick={() => setRevision(value => value + 1)}>Retry calendar</button></div> : <CalendarView view={view} date={date} days={window.days} appointments={visible} onSelect={setSelectedId} />}
+    </section>
+    {editor && <AppointmentEditor {...editor} date={date} resources={resources} branches={branches} onSaved={saved} onClose={() => setEditor(null)} />}
+    {selectedId && <AppointmentDetails id={selectedId} onClose={() => setSelectedId(null)} onSaved={saved} onEdit={appointment => { setSelectedId(null); setEditor({ appointment }); }} />}
+    {resourceEditor && <ResourceEditor branches={branches} onClose={() => setResourceEditor(false)} onSaved={() => { setLookupRevision(value => value + 1); setNotice("Scheduling resource created."); }} />}
+  </div>;
 }
