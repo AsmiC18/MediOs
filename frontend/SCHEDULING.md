@@ -55,14 +55,14 @@ denied access are shown rather than replaced with demo data.
 
 ## Remaining scope
 
-Resource creation reserves a named doctor/room/etc.; it does not create or link
-a staff login. The existing resource API does not expose staff-user linking.
-Provider-specific roster/leave checks depend on `Resource.userId` already being
-configured. An unlinked doctor resource still has resource-conflict and applicable
-branch schedule/booking-rule checks, but cannot enforce a staff member's leave.
+Resource creation reserves a named doctor/room/etc.; it does not create a staff
+login. [Workforce pages](WORKFORCE.md) now provide staff-resource linking, daily
+roster editing and active leave management. Provider-specific checks depend on
+the doctor resource being linked to the correct staff account. An unlinked doctor
+resource cannot enforce a staff member's leave.
 
-Roster editing, leave requests/approval, staff-resource linking, booking-rule and
-work-schedule settings, resource editing/deactivation, availability suggestions,
+Approval-based leave, booking-rule and work-schedule settings,
+resource editing/deactivation, availability suggestions,
 drag-and-drop rescheduling and patient-portal booking are separate integrations.
 No fake department filter is shown because resources/appointments do not expose
 a scheduling department relationship through these APIs.
