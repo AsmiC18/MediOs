@@ -6,10 +6,10 @@ import { patientName } from "../../patientCrm/patientData.js";
 import { appointmentFields, appointmentPayload, resourcesForBranch } from "../schedulingData.js";
 import SchedulingDialog from "./SchedulingDialog.jsx";
 
-export default function AppointmentEditor({ appointment, resources, branches, date, onSaved, onClose }) {
+export default function AppointmentEditor({ appointment, resources, branches, date, defaultBranchId = "", onSaved, onClose }) {
   const { user } = useAuth();
   const [form, setForm] = useState(() => appointment ? appointmentFields(appointment) : { date, endDate: date, startTime: "09:00", endTime: "09:30", resourceIds: [], reason: "", notes: "" });
-  const [branchId, setBranchId] = useState(appointment?.branchId || user.branchId || "");
+  const [branchId, setBranchId] = useState(appointment?.branchId || user.branchId || defaultBranchId);
   const [patient, setPatient] = useState(appointment?.patient || null);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState(null);

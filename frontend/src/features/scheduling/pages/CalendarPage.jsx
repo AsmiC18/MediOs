@@ -59,7 +59,7 @@ export default function CalendarPage() {
   }, [lookupRevision, canReadBranches]);
   const visible = appointments.filter(appointment => !resourceId || appointment.resources.some(link => link.resourceId === resourceId));
   const saved = (appointment, message = "Appointment saved.") => {
-    setNotice(message); setDate(dateKey(appointment.startAt)); setStatus(""); setResourceId(""); setRevision(value => value + 1);
+    setNotice(message); setDate(dateKey(appointment.startAt)); setStatus(""); setResourceId(""); setBranchId(user.branchId || appointment.branchId || ""); setRevision(value => value + 1);
   };
   return <div className="connected-scheduling">
     <header className="patient-page-header"><div><h1>Scheduling</h1><p>Appointments, doctors, rooms and resource reservations.</p></div>
@@ -84,7 +84,7 @@ export default function CalendarPage() {
       </header>
       {loading ? <p className="scheduling-state" role="status">Loading appointments...</p> : error ? <div className="scheduling-state" role="alert"><p>{error}</p><button className="secondary-action" onClick={() => setRevision(value => value + 1)}>Retry calendar</button></div> : <CalendarView view={view} date={date} days={window.days} appointments={visible} onSelect={setSelectedId} />}
     </section>
-    {editor && <AppointmentEditor {...editor} date={date} resources={resources} branches={branches} onSaved={saved} onClose={() => setEditor(null)} />}
+    {editor && <AppointmentEditor {...editor} date={date} defaultBranchId={branchId} resources={resources} branches={branches} onSaved={saved} onClose={() => setEditor(null)} />}
     {selectedId && <AppointmentDetails id={selectedId} onClose={() => setSelectedId(null)} onSaved={saved} onEdit={appointment => { setSelectedId(null); setEditor({ appointment }); }} />}
     {resourceEditor && <ResourceEditor branches={branches} onClose={() => setResourceEditor(false)} onSaved={() => { setLookupRevision(value => value + 1); setNotice("Scheduling resource created."); }} />}
   </div>;
