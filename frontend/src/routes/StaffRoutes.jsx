@@ -1,5 +1,5 @@
 
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 
 import StaffConsoleLayout from "../layouts/StaffConsoleLayout";
@@ -23,10 +23,6 @@ import NewPatientPage
 
 import PatientProfilePage
   from "../features/patientCrm/pages/PatientProfilePage";
-
-// Scheduling
-import CalendarPage
-  from "../features/scheduling/pages/CalendarPage";
 
 // WhatsApp
 import WhatsAppModuleLayout
@@ -120,6 +116,8 @@ import ComingSoonPage
   from "../components/common/ComingSoonPage";
 
 
+const CalendarPage = lazy(() => import("../features/scheduling/pages/CalendarPage"));
+
 const StaffRoutes = () => {
   return (
     <Routes>
@@ -162,7 +160,7 @@ const StaffRoutes = () => {
         {/* Scheduling */}
         <Route
           path="scheduling"
-          element={<CalendarPage />}
+          element={<Suspense fallback={<p role="status">Loading scheduling...</p>}><CalendarPage /></Suspense>}
         />
 
         {/* WhatsApp */}
