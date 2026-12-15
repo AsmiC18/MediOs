@@ -41,6 +41,11 @@
 .scheduling-details { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .scheduling-details dt { color: #52615f; font-size: 13px; }
 .scheduling-details dd { margin: 5px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.workforce-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; }
+.workforce-table th { background: #eeeee5; }
+.workforce-table :is(th, td) { padding: 16px 20px; border-bottom: 1px solid #daddd2; vertical-align: top; }
+.workforce-table td { white-space: pre-wrap; }
+.workforce-id { overflow-wrap: anywhere; font-size: 12px; }
 .connected-scheduling button:disabled, .scheduling-dialog button:disabled { opacity: .55; cursor: not-allowed; }
 @media (max-width: 650px) {
   .scheduling-form-grid, .scheduling-resource-options, .scheduling-details { grid-template-columns: 1fr; }
