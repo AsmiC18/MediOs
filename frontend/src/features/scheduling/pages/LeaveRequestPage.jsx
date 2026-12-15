@@ -1,11 +1,2 @@
-import React from "react";
-
-const LeaveRequestPage = () => {
-  return (
-    <div className="leaverequestpage">
-      {/* TODO: implement LeaveRequestPage */}
-    </div>
-  );
-};
-
-export default LeaveRequestPage;
+import WorkforcePage from "../components/WorkforcePage.jsx";
+export default function LeaveRequestPage() { return <WorkforcePage kind="leave" />; }

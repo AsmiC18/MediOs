@@ -1,11 +1,2 @@
-import React from "react";
-
-const DoctorRosterPage = () => {
-  return (
-    <div className="doctorrosterpage">
-      {/* TODO: implement DoctorRosterPage */}
-    </div>
-  );
-};
-
-export default DoctorRosterPage;
+import WorkforcePage from "../components/WorkforcePage.jsx";
+export default function DoctorRosterPage() { return <WorkforcePage kind="roster" />; }

@@ -13,6 +13,9 @@ export default function StaffConsoleLayout() {
     { label: "Dashboard", path: "/staff/dashboard" },
     { label: "Patients", path: "/staff/patients" },
     { label: "Scheduling", path: "/staff/scheduling" },
+    { label: "Staff Roster", path: "/staff/scheduling/roster" },
+    { label: "Staff Leave", path: "/staff/scheduling/leave" },
+    { label: "Doctor Staff Links", path: "/staff/scheduling/providers" },
     { label: "WhatsApp", path: "/staff/whatsapp" },
     { label: "Billing", path: "/staff/billing" },
     { label: "Attendance", path: "/staff/attendance" },
@@ -49,6 +52,7 @@ export default function StaffConsoleLayout() {
             <NavLink
               key={item.path}
               to={item.path}
+              end={item.path === "/staff/scheduling"}
               className={({ isActive }) => isActive ? "active" : ""}
             >
               {item.label}

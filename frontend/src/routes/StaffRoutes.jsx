@@ -117,11 +117,17 @@ import ComingSoonPage
 
 
 const CalendarPage = lazy(() => import("../features/scheduling/pages/CalendarPage"));
+const DoctorRosterPage = lazy(() => import("../features/scheduling/pages/DoctorRosterPage"));
+const LeaveRequestPage = lazy(() => import("../features/scheduling/pages/LeaveRequestPage"));
+const ProviderStaffPage = lazy(() => import("../features/scheduling/pages/ProviderStaffPage"));
 
 const StaffRoutes = () => {
   return (
     <Routes>
       <Route element={<StaffConsoleLayout />}>
+        <Route path="scheduling/roster" element={<Suspense fallback={<p role="status">Loading roster...</p>}><DoctorRosterPage /></Suspense>} />
+        <Route path="scheduling/leave" element={<Suspense fallback={<p role="status">Loading leave...</p>}><LeaveRequestPage /></Suspense>} />
+        <Route path="scheduling/providers" element={<Suspense fallback={<p role="status">Loading doctor links...</p>}><ProviderStaffPage /></Suspense>} />
         <Route path="settings/staff" element={<StaffManagementPage />} />
 
         {/* Default route */}
