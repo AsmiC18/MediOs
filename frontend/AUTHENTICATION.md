@@ -21,7 +21,7 @@ Browser JavaScript can access sessionStorage, so this is not equivalent to an Ht
 
 ## Scope
 
-Authentication, [staff management](STAFF_MANAGEMENT.md), and [patient registration/search/profiles](PATIENTS.md) are connected to the backend. Staff management is available at `/staff/settings/staff` for users with `users:read`; changes also require `users:manage`. Scheduling, billing and other hospital module screens still need API integration and may display demo data. Signup now explains account provisioning instead of suggesting that a patient registration form creates staff accounts. The unused duplicate mock auth provider was removed. WhatsApp routes receive no permission grant.
+Authentication, [staff management](STAFF_MANAGEMENT.md), [patient registration/search/profiles](PATIENTS.md), and [appointment scheduling](SCHEDULING.md) are connected to the backend. Staff management is available at `/staff/settings/staff` for users with `users:read`; changes also require `users:manage`. Doctor roster/leave screens, billing and other hospital modules still need their own API integration and may display demo data. Signup now explains account provisioning instead of suggesting that a patient registration form creates staff accounts. The unused duplicate mock auth provider was removed. WhatsApp routes receive no permission grant.
 
 The authenticatedRequest helper in services/authService.js is the entry point for future protected API calls. It retries once after an explicit 401, does not refresh on 403, and does not retry network-failed writes automatically.
 

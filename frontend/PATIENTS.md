@@ -48,8 +48,8 @@ independent loading, error, retry and empty states.
 The database currently has no patient address field, so the connected form does
 not present an address input that cannot be saved. Patient merge, ABDM verification,
 risk evaluation controls and communication preferences are not connected in this
-frontend slice. Scheduling and the other hospital module screens still require
-their own API integrations.
+frontend slice. [Appointment scheduling](SCHEDULING.md) is now connected separately;
+the other hospital module screens still require their own API integrations.
 
 Old `medios_patients` browser data is not read, uploaded or deleted automatically.
 The connected patient screens do not create mock records or store patient details
