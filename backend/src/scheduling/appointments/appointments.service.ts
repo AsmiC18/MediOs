@@ -413,6 +413,13 @@ export class AppointmentsService {
   }
 
   async findAll(user: AuthenticatedUser, filters: AppointmentFilters = {}) {
+    const rangeStart = filters.startAt === undefined ? undefined : new Date(filters.startAt);
+    const rangeEnd = filters.endAt === undefined ? undefined : new Date(filters.endAt);
+    if ((rangeStart && Number.isNaN(rangeStart.getTime())) ||
+        (rangeEnd && Number.isNaN(rangeEnd.getTime())) ||
+        (rangeStart && rangeEnd && rangeEnd <= rangeStart)) {
+      throw new BadRequestException('Provide valid calendar bounds with endAt after startAt.');
+    }
     if (filters.patientId !== undefined) {
       await this.validatePatient(user, filters.patientId);
     }
@@ -429,13 +436,13 @@ export class AppointmentsService {
       ...(filters.branchId !== undefined && { branchId: filters.branchId }),
       ...(filters.status !== undefined && { status: filters.status }),
       ...(filters.startAt !== undefined && {
-        startAt: {
-          gte: new Date(filters.startAt),
+        endAt: {
+          gt: rangeStart,
         },
       }),
       ...(filters.endAt !== undefined && {
-        endAt: {
-          lte: new Date(filters.endAt),
+        startAt: {
+          lt: rangeEnd,
         },
       }),
     });

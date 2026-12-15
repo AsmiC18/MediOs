@@ -127,8 +127,8 @@ describe('AppointmentsService branch scope', () => {
       const where = prisma.appointment.findMany.mock.calls[0][0].where;
       expect(where.branchId).toBe(branchA);
       expect(where.status).toBe(AppointmentStatus.SCHEDULED);
-      expect(where.startAt).toEqual({ gte: new Date(startAt) });
-      expect(where.endAt).toEqual({ lte: new Date(endAt) });
+      expect(where.startAt).toEqual({ lt: new Date(endAt) });
+      expect(where.endAt).toEqual({ gt: new Date(startAt) });
     });
 
     it('allows hospital-wide user to filter by branch', async () => {
