@@ -16,6 +16,7 @@ import { PrismaService } from '../common/prisma/prisma.service';
 import { CreateRosterEntryDto } from './dto/create-roster-entry.dto';
 import { RosterEntryQueryDto } from './dto/roster-entry-query.dto';
 import { UpdateRosterEntryDto } from './dto/update-roster-entry.dto';
+import { resolveEffectiveWorkSchedule } from '../attendance/attendance-shift.util';
 
 type AuthenticatedUser = {
   sub: string;
@@ -69,6 +70,8 @@ export class RosterService {
     if (!targetUser || targetUser.hospitalId !== user.hospitalId) {
       throw new NotFoundException('User not found');
     }
+
+    if (targetUser.branchId) assertBranchAccess(user, targetUser.branchId);
 
     return targetUser;
   }
@@ -131,6 +134,14 @@ export class RosterService {
     }
   }
 
+  async calendarContext(user: AuthenticatedUser, requestedBranchId?: string) {
+    const branchId = user.branchId ?? requestedBranchId ?? null;
+    if (branchId) await this.findOwnedBranch(user, branchId);
+    const schedule = await resolveEffectiveWorkSchedule(this.prisma, user.hospitalId, branchId);
+    return { branchId, timezone: schedule?.timezone || 'UTC',
+      workStartTime: schedule?.workStartTime ?? null, workEndTime: schedule?.workEndTime ?? null };
+  }
+
   async create(user: AuthenticatedUser, dto: CreateRosterEntryDto) {
     await this.findOwnedUser(user, dto.userId);
 
@@ -180,6 +191,9 @@ export class RosterService {
   }
 
   async findAll(user: AuthenticatedUser, query: RosterEntryQueryDto) {
+    if (query.fromDate && query.toDate && query.toDate.slice(0,10) < query.fromDate.slice(0,10)) {
+      throw new BadRequestException('toDate must be on or after fromDate');
+    }
     if (query.userId) {
       await this.findOwnedUser(user, query.userId);
     }
@@ -207,6 +221,7 @@ export class RosterService {
 
     return this.prisma.rosterEntry.findMany({
       where,
+      include: { user: { select: { id: true, name: true } } },
       orderBy: [{ date: 'desc' }, { shiftStartTime: 'asc' }],
     });
   }

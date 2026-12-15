@@ -27,7 +27,7 @@ import { ApiStaffController } from '../common/swagger/swagger-api.decorators';
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.SCHEDULING)
 export class RosterController {
-  constructor(private readonly rosterService: RosterService) {}
+  constructor(private readonly rosterService: RosterService) {}  @Get('calendar-context')  @RequirePermissions('roster:read')  calendarContext(@Request() req: any, @Query('branchId') branchId?: string) {    return this.rosterService.calendarContext(req.user, branchId);  }
 
   @Post()
   @RequirePermissions('roster:manage')

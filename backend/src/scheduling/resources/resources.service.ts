@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ResourceStatus, ResourceType } from '@prisma/client';
+import { Prisma, Resource, ResourceStatus, ResourceType } from '@prisma/client';
 import { AuditService } from '../../audit/audit.service';
 import {
   applyBranchScope,
@@ -14,6 +16,8 @@ import {
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { CreateResourceDto } from './dto/create-resource.dto';
 import { UpdateResourceDto } from './dto/update-resource.dto';
+import { LinkResourceStaffDto } from './dto/link-resource-staff.dto';
+import { assertDoctorResourceUserLink } from './resource-user-link.util';
 
 type AuthenticatedUser = {
   sub: string;
@@ -75,6 +79,40 @@ export class ResourcesService {
     return resource;
   }
 
+  private async validateStaffLink(actor: AuthenticatedUser, resource: Resource, userId: string) {
+    const staff = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!staff) throw new NotFoundException('User not found');
+    assertDoctorResourceUserLink({ resource, user: staff, hospitalId: actor.hospitalId });
+    assertBranchAccess(actor, staff.branchId);
+    if (staff.status !== 'ACTIVE') throw new BadRequestException('Only active staff can be linked');
+    if (staff.branchId && !resource.branchId) {
+      throw new BadRequestException('Use a doctor resource in the staff member\'s assigned branch');
+    }
+  }
+
+  async linkStaff(actor: AuthenticatedUser, resourceId: string, dto: LinkResourceStaffDto) {
+    const resource = await this.findOwnedResource(actor, resourceId);
+    if (resource.type !== ResourceType.DOCTOR) throw new BadRequestException('Only doctor resources can be linked to staff');
+    if (dto.userId === resource.userId) return resource;
+    if (dto.userId) {
+      if (resource.status !== ResourceStatus.ACTIVE) throw new BadRequestException('Activate the resource before linking staff');
+      await this.validateStaffLink(actor, resource, dto.userId);
+    }
+    let updated: Resource;
+    try {
+      updated = await this.prisma.resource.update({ where: { id: resourceId }, data: { userId: dto.userId } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('This staff member is already linked to another doctor resource');
+      }
+      throw error;
+    }
+    await this.auditService.log({ action: 'RESOURCE_STAFF_LINK_CHANGED', entity: 'Resource', entityId: resource.id,
+      hospitalId: actor.hospitalId, branchId: resource.branchId, userId: actor.sub,
+      metadata: { previousUserId: resource.userId, userId: dto.userId } });
+    return updated;
+  }
+
   async create(user: AuthenticatedUser, dto: CreateResourceDto) {
     const branchId = resolveCreateBranchId(user, dto.branchId);
 
@@ -114,6 +152,7 @@ export class ResourcesService {
 
     return this.prisma.resource.findMany({
       where,
+      include: { user: { select: { id: true, name: true } } },
       orderBy: {
         createdAt: 'desc',
       },
@@ -129,11 +168,15 @@ export class ResourcesService {
     resourceId: string,
     dto: UpdateResourceDto,
   ) {
-    await this.findOwnedResource(user, resourceId);
+    const existing = await this.findOwnedResource(user, resourceId);
 
     const branchId = resolveUpdateBranchId(user, dto.branchId);
     if (branchId) {
       await this.validateBranch(user, branchId);
+    }
+
+    if (existing.userId && branchId !== undefined) {
+      await this.validateStaffLink(user, { ...existing, branchId }, existing.userId);
     }
 
     const resource = await this.prisma.resource.update({

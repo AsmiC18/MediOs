@@ -17,7 +17,7 @@ import { PermissionsGuard } from '../../auth/guards/permissions.guard';
 import { RequirePermissions } from '../../auth/decorators/permissions.decorator';
 import { CreateResourceDto } from './dto/create-resource.dto';
 import { UpdateResourceDto } from './dto/update-resource.dto';
-import { ResourcesService } from './resources.service';
+import { ResourcesService } from './resources.service';import { LinkResourceStaffDto } from './dto/link-resource-staff.dto';
 import { FeatureGuard } from '../../plans/feature.guard';
 import { RequireFeature } from '../../plans/require-feature.decorator';
 import { FeatureKey } from '../../plans/feature-keys';
@@ -28,7 +28,7 @@ import { ApiStaffController } from '../../common/swagger/swagger-api.decorators'
 @UseGuards(JwtAuthGuard, PermissionsGuard, FeatureGuard)
 @RequireFeature(FeatureKey.SCHEDULING)
 export class ResourcesController {
-  constructor(private readonly resourcesService: ResourcesService) {}
+  constructor(private readonly resourcesService: ResourcesService) {}  @Patch(':id/staff')  @RequirePermissions('scheduling:manage', 'users:read')  linkStaff(@Request() req: any, @Param('id') id: string, @Body() dto: LinkResourceStaffDto) {    return this.resourcesService.linkStaff(req.user, id, dto);  }
 
   @Post()
   @RequirePermissions('scheduling:manage')

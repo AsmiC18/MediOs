@@ -49,6 +49,8 @@ export class LeaveService {
       throw new NotFoundException('User not found');
     }
 
+    if (targetUser.branchId) assertBranchAccess(user, targetUser.branchId);
+
     return targetUser;
   }
 
@@ -156,12 +158,8 @@ export class LeaveService {
       await this.findOwnedBranch(user, query.branchId);
     }
 
-    const timeFilter: Prisma.DateTimeFilter = {};
-    if (query.from !== undefined) {
-      timeFilter.gte = new Date(query.from);
-    }
-    if (query.to !== undefined) {
-      timeFilter.lte = new Date(query.to);
+    if (query.from && query.to && new Date(query.to) <= new Date(query.from)) {
+      throw new BadRequestException('to must be after from');
     }
 
     const where = applyBranchScope(user, {
@@ -169,11 +167,13 @@ export class LeaveService {
       ...(query.userId !== undefined && { userId: query.userId }),
       ...(query.branchId !== undefined && { branchId: query.branchId }),
       ...(query.status !== undefined && { status: query.status }),
-      ...(Object.keys(timeFilter).length > 0 && { startAt: timeFilter }),
+      ...(query.from !== undefined && { endAt: { gt: new Date(query.from) } }),
+      ...(query.to !== undefined && { startAt: { lt: new Date(query.to) } }),
     });
 
     return this.prisma.leave.findMany({
       where,
+      include: { user: { select: { id: true, name: true } } },
       orderBy: [{ startAt: 'desc' }],
     });
   }
