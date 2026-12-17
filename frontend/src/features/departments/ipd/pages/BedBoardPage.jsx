@@ -1,640 +1,135 @@
-import React, { useMemo, useState } from "react";
+import { useEffect, useState } from 'react';
+import { useAuth } from '../../../../context/AuthContext.jsx';
+import { ipdService } from '../../../../services/ipdService.js';
+import { ActionDialog, BranchField, LoadState, PatientPicker, useBranches } from '../../../operations/OperationsShared.jsx';
+import { availableBeds, bedLabel, bedStatuses, bedTypes, instant, label, personName } from '../../../operations/operationsData.js';
+import SchedulingDialog from '../../../scheduling/components/SchedulingDialog.jsx';
 
-const initialBeds = [
-  // Floor 1 - General Ward
-  { id: "101-A", floor: 1, ward: "General Ward", room: "101", bed: "A", type: "General", status: "available", patient: null, doctor: null, staff: null },
-  { id: "101-B", floor: 1, ward: "General Ward", room: "101", bed: "B", type: "General", status: "occupied", patient: "Priya Menon", doctor: "Dr. Arun Kumar", staff: "Nurse Anitha" },
-  { id: "101-C", floor: 1, ward: "General Ward", room: "101", bed: "C", type: "General", status: "available", patient: null, doctor: null, staff: null },
-  { id: "101-D", floor: 1, ward: "General Ward", room: "101", bed: "D", type: "General", status: "occupied", patient: "Rahul Verma", doctor: "Dr. Meera Shah", staff: "Nurse Kavya" },
+function BedEditor({ bed, defaultBranch, branches, saved, onClose }) {
+  const [form, setForm] = useState(bed || { branchId: defaultBranch, wardName: '', roomNumber: '', bedNumber: '', bedType: 'GENERAL', notes: '' });
+  const change = event => setForm(previous => ({ ...previous, [event.target.name]: event.target.value }));
+  return <ActionDialog title={bed ? 'Edit bed' : 'Add bed'} onClose={onClose} onSubmit={async () => {
+    const body = Object.fromEntries(['wardName', 'roomNumber', 'bedNumber', 'bedType', 'notes'].map(key => [key, (form[key] || '').trim()]));
+    if (!body.wardName || !body.roomNumber || !body.bedNumber) throw new Error('Ward, room and bed number are required.');
+    if (!bed && !form.branchId) throw new Error('Select a branch.');
+    if (bed) await ipdService.updateBed(bed.id, body); else await ipdService.createBed({ ...body, branchId: form.branchId });
+    saved('Bed saved.');
+  }}>
+    {!bed && <BranchField required branches={branches} value={form.branchId} onChange={branchId => setForm(previous => ({ ...previous, branchId }))} />}
+    <div className="scheduling-form-grid">{[['wardName', 'Ward'], ['roomNumber', 'Room number'], ['bedNumber', 'Bed number']].map(([key, title]) => <label className="scheduling-field" key={key}>{title}<input name={key} value={form[key]} required onChange={change} /></label>)}
+      <label className="scheduling-field">Bed type<select name="bedType" value={form.bedType} onChange={change}>{bedTypes.map(type => <option key={type} value={type}>{label(type)}</option>)}</select></label>
+    </div><label className="scheduling-field">Notes<textarea name="notes" value={form.notes || ''} onChange={change} /></label>
+  </ActionDialog>;
+}
 
-  { id: "102-A", floor: 1, ward: "General Ward", room: "102", bed: "A", type: "General", status: "occupied", patient: "Arun Kumar", doctor: "Dr. Arun Kumar", staff: "Nurse Anitha" },
-  { id: "102-B", floor: 1, ward: "General Ward", room: "102", bed: "B", type: "General", status: "available", patient: null, doctor: null, staff: null },
-  { id: "102-C", floor: 1, ward: "General Ward", room: "102", bed: "C", type: "General", status: "cleaning", patient: null, doctor: null, staff: "Housekeeping" },
-  { id: "102-D", floor: 1, ward: "General Ward", room: "102", bed: "D", type: "General", status: "available", patient: null, doctor: null, staff: null },
+function AdmissionEditor({ defaultBranch, branches, beds, saved, onClose }) {
+  const { user } = useAuth();
+  const [patient, setPatient] = useState(null);
+  const [branchId, setBranchId] = useState(user.branchId || defaultBranch);
+  const [bedId, setBedId] = useState('');
+  const [reason, setReason] = useState('');
+  return <ActionDialog title="Admit patient" disabled={!patient || !branchId} onClose={onClose} submitLabel="Create admission" onSubmit={async () => {
+    if (!patient || !branchId) throw new Error('Select patient and branch.');
+    if (bedId && !availableBeds(beds, branchId).some(bed => bed.id === bedId)) throw new Error('Select an available bed in this branch.');
+    await ipdService.createAdmission({ patientId: patient.id, branchId, ...(bedId ? { bedId } : {}), ...(reason.trim() ? { reason: reason.trim() } : {}) });
+    saved('Patient admitted.');
+  }}>
+    <PatientPicker selected={patient} onSelect={next => { setPatient(next); if (!user.branchId && next.branchId) { setBranchId(next.branchId); setBedId(''); } }} />
+    <BranchField required branches={branches} value={branchId} onChange={value => { setBranchId(value); setBedId(''); }} />
+    <label className="scheduling-field">Initial bed<select value={bedId} onChange={event => setBedId(event.target.value)}><option value="">Allocate later</option>{availableBeds(beds, branchId).map(bed => <option key={bed.id} value={bed.id}>{bedLabel(bed)}</option>)}</select></label>
+    <label className="scheduling-field">Admission reason<textarea value={reason} onChange={event => setReason(event.target.value)} /></label>
+    <p>Bed availability is checked again when saving. A patient can have only one active admission.</p>
+  </ActionDialog>;
+}
 
-  { id: "103-A", floor: 1, ward: "General Ward", room: "103", bed: "A", type: "General", status: "available", patient: null, doctor: null, staff: null },
-  { id: "103-B", floor: 1, ward: "General Ward", room: "103", bed: "B", type: "General", status: "available", patient: null, doctor: null, staff: null },
-  { id: "103-C", floor: 1, ward: "General Ward", room: "103", bed: "C", type: "General", status: "occupied", patient: "Sneha Nair", doctor: "Dr. Meera Shah", staff: "Nurse Divya" },
-  { id: "103-D", floor: 1, ward: "General Ward", room: "103", bed: "D", type: "General", status: "occupied", patient: "Vikram Rao", doctor: "Dr. Arjun Menon", staff: "Nurse Divya" },
+function AdmissionAction({ action, beds, saved, onClose }) {
+  const { admission, kind } = action;
+  const [bedId, setBedId] = useState('');
+  const [reason, setReason] = useState('');
+  const assignment = kind === 'allocate' || kind === 'transfer';
+  return <ActionDialog title={`${label(kind)} admission`} onClose={onClose} disabled={assignment && !bedId} submitLabel={`Confirm ${kind}`} onSubmit={async () => {
+    if (assignment && !availableBeds(beds, admission.branchId).some(bed => bed.id === bedId)) throw new Error('Choose an available bed in the admission branch.');
+    if (kind === 'allocate') await ipdService.allocate(admission.id, bedId);
+    if (kind === 'transfer') await ipdService.transfer(admission.id, bedId, reason);
+    if (kind === 'discharge') await ipdService.discharge(admission.id);
+    if (kind === 'cancel') await ipdService.cancel(admission.id);
+    saved(`Admission ${kind === 'discharge' ? 'discharged' : kind === 'cancel' ? 'cancelled' : 'updated'}.`);
+  }}>
+    <p>{personName(admission.patient)} · {admission.admissionNumber}</p><p>Current bed: {bedLabel(admission.currentBed)}</p>
+    {assignment ? <><label className="scheduling-field">Available bed<select required value={bedId} onChange={event => setBedId(event.target.value)}><option value="">Select bed</option>{availableBeds(beds, admission.branchId).map(bed => <option key={bed.id} value={bed.id}>{bedLabel(bed)}</option>)}</select></label>
+      {kind === 'transfer' && <label className="scheduling-field">Transfer reason<input value={reason} onChange={event => setReason(event.target.value)} /></label>}</>
+      : <p className="operations-warning">This closes the active admission and releases its bed. The admission and bed history remain available.</p>}
+  </ActionDialog>;
+}
 
-  // Floor 2 - Private Ward
-  { id: "201-A", floor: 2, ward: "Private Ward", room: "201", bed: "A", type: "Private", status: "occupied", patient: "Riya Singh", doctor: "Dr. Arjun Menon", staff: "Nurse Priya" },
-  { id: "201-B", floor: 2, ward: "Private Ward", room: "201", bed: "B", type: "Private", status: "available", patient: null, doctor: null, staff: null },
-
-  { id: "202-A", floor: 2, ward: "Private Ward", room: "202", bed: "A", type: "Private", status: "available", patient: null, doctor: null, staff: null },
-  { id: "202-B", floor: 2, ward: "Private Ward", room: "202", bed: "B", type: "Private", status: "cleaning", patient: null, doctor: null, staff: "Housekeeping" },
-
-  { id: "203-A", floor: 2, ward: "Private Ward", room: "203", bed: "A", type: "Private", status: "occupied", patient: "Karan Patel", doctor: "Dr. Meera Shah", staff: "Nurse Priya" },
-  { id: "203-B", floor: 2, ward: "Private Ward", room: "203", bed: "B", type: "Private", status: "occupied", patient: "Aisha Khan", doctor: "Dr. Arjun Menon", staff: "Nurse Priya" },
-
-  // Floor 3 - ICU
-  { id: "301-A", floor: 3, ward: "ICU", room: "301", bed: "A", type: "ICU", status: "occupied", patient: "Mohammed Ali", doctor: "Dr. Arjun Menon", staff: "Nurse Lakshmi" },
-  { id: "301-B", floor: 3, ward: "ICU", room: "301", bed: "B", type: "ICU", status: "available", patient: null, doctor: null, staff: null },
-  { id: "302-A", floor: 3, ward: "ICU", room: "302", bed: "A", type: "ICU", status: "occupied", patient: "Neha Joshi", doctor: "Dr. Meera Shah", staff: "Nurse Lakshmi" },
-  { id: "302-B", floor: 3, ward: "ICU", room: "302", bed: "B", type: "ICU", status: "available", patient: null, doctor: null, staff: null },
-];
-
-const statusLabels = {
-  available: "Available",
-  occupied: "Occupied",
-  cleaning: "Cleaning",
-  reserved: "Reserved",
-};
-
-const doctors = [
-  "Dr. Arun Kumar",
-  "Dr. Meera Shah",
-  "Dr. Arjun Menon",
-];
-
-const staffMembers = [
-  "Nurse Anitha",
-  "Nurse Kavya",
-  "Nurse Divya",
-  "Nurse Priya",
-  "Nurse Lakshmi",
-];
+function AdmissionDetails({ id, onClose }) {
+  const [record, setRecord] = useState(null);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  useEffect(() => { let active = true; setRecord(null); setError(''); ipdService.getAdmission(id).then(data => { if (active) setRecord(data); }).catch(error => { if (active) setError(error.message); }); return () => { active = false; }; }, [id, revision]);
+  return <SchedulingDialog title="Admission details" onClose={onClose} busy={false}>
+    {error ? <p role="alert">{error} <button onClick={() => setRevision(value => value + 1)}>Retry details</button></p> : !record ? <p role="status">Loading admission…</p> : <>
+      <h3>{personName(record.patient)}</h3><p>{record.admissionNumber} · {label(record.status)}</p><p>Admitted: {instant(record.admissionDate)} IST</p><p>Reason: {record.reason || 'Not recorded'}</p><p>Discharged: {instant(record.dischargeDate)}</p>
+      <h3>Bed history</h3>{record.bedHistory.length ? record.bedHistory.map(item => <p key={item.id}>{bedLabel(item.bed)} · {instant(item.assignedAt)} → {item.releasedAt ? instant(item.releasedAt) : 'Current'} · {item.reason || ''}</p>) : <p>No bed allocated yet.</p>}
+    </>}
+  </SchedulingDialog>;
+}
 
 export default function BedBoardPage() {
-  const [beds, setBeds] = useState(initialBeds);
-
-  const [floorFilter, setFloorFilter] = useState("all");
-  const [wardFilter, setWardFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [search, setSearch] = useState("");
-
-  const [selectedBed, setSelectedBed] = useState(null);
-
-  const [patientName, setPatientName] = useState("");
-  const [doctor, setDoctor] = useState("");
-  const [staff, setStaff] = useState("");
-
-  const availableCount = beds.filter(
-    (bed) => bed.status === "available"
-  ).length;
-
-  const occupiedCount = beds.filter(
-    (bed) => bed.status === "occupied"
-  ).length;
-
-  const cleaningCount = beds.filter(
-    (bed) => bed.status === "cleaning"
-  ).length;
-
-  const reservedCount = beds.filter(
-    (bed) => bed.status === "reserved"
-  ).length;
-
-  const wards = [...new Set(beds.map((bed) => bed.ward))];
-
-  const filteredBeds = useMemo(() => {
-    return beds.filter((bed) => {
-      const matchesFloor =
-        floorFilter === "all" || String(bed.floor) === floorFilter;
-
-      const matchesWard =
-        wardFilter === "all" || bed.ward === wardFilter;
-
-      const matchesStatus =
-        statusFilter === "all" || bed.status === statusFilter;
-
-      const searchText = search.toLowerCase();
-
-      const matchesSearch =
-        !searchText ||
-        bed.room.toLowerCase().includes(searchText) ||
-        bed.bed.toLowerCase().includes(searchText) ||
-        bed.patient?.toLowerCase().includes(searchText) ||
-        bed.doctor?.toLowerCase().includes(searchText);
-
-      return (
-        matchesFloor &&
-        matchesWard &&
-        matchesStatus &&
-        matchesSearch
-      );
-    });
-  }, [beds, floorFilter, wardFilter, statusFilter, search]);
-
-  const groupedBeds = filteredBeds.reduce((groups, bed) => {
-    const key = `${bed.floor}-${bed.ward}`;
-
-    if (!groups[key]) {
-      groups[key] = {
-        floor: bed.floor,
-        ward: bed.ward,
-        beds: [],
-      };
-    }
-
-    groups[key].beds.push(bed);
-
-    return groups;
-  }, {});
-
-  const openAllocation = (bed) => {
-    setSelectedBed(bed);
-
-    if (bed.status === "available") {
-      setPatientName("");
-      setDoctor("");
-      setStaff("");
-    }
-  };
-
-  const closeModal = () => {
-    setSelectedBed(null);
-    setPatientName("");
-    setDoctor("");
-    setStaff("");
-  };
-
-  const handleAllocate = () => {
-    if (
-      !selectedBed ||
-      !patientName.trim() ||
-      !doctor ||
-      !staff
-    ) {
-      return;
-    }
-
-    setBeds((currentBeds) =>
-      currentBeds.map((bed) =>
-        bed.id === selectedBed.id
-          ? {
-              ...bed,
-              status: "occupied",
-              patient: patientName.trim(),
-              doctor,
-              staff,
-            }
-          : bed
-      )
-    );
-
-    closeModal();
-  };
-
-  const handleDischarge = () => {
-    if (!selectedBed) return;
-
-    setBeds((currentBeds) =>
-      currentBeds.map((bed) =>
-        bed.id === selectedBed.id
-          ? {
-              ...bed,
-              status: "cleaning",
-              patient: null,
-              doctor: null,
-              staff: "Housekeeping",
-            }
-          : bed
-      )
-    );
-
-    closeModal();
-  };
-
-  const handleMarkAvailable = () => {
-    if (!selectedBed) return;
-
-    setBeds((currentBeds) =>
-      currentBeds.map((bed) =>
-        bed.id === selectedBed.id
-          ? {
-              ...bed,
-              status: "available",
-              patient: null,
-              doctor: null,
-              staff: null,
-            }
-          : bed
-      )
-    );
-
-    closeModal();
-  };
-
-  return (
-    <div className="bed-board-page">
-
-      {/* HEADER */}
-      <div className="page-title-row">
-        <div>
-          <h1>Bed Allocation</h1>
-          <p>
-            Monitor rooms, beds, patients, doctors and assigned staff.
-          </p>
-        </div>
-      </div>
-
-      {/* SUMMARY */}
-      <div className="bed-summary">
-        <div className="bed-summary-card">
-          <span>Available</span>
-          <strong>{availableCount}</strong>
-        </div>
-
-        <div className="bed-summary-card">
-          <span>Occupied</span>
-          <strong>{occupiedCount}</strong>
-        </div>
-
-        <div className="bed-summary-card">
-          <span>Cleaning</span>
-          <strong>{cleaningCount}</strong>
-        </div>
-
-        <div className="bed-summary-card">
-          <span>Reserved</span>
-          <strong>{reservedCount}</strong>
-        </div>
-      </div>
-
-      {/* FILTERS */}
-      <div className="bed-board-controls">
-
-        <input
-          type="text"
-          placeholder="Search room, bed, patient or doctor..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="bed-search"
-        />
-
-        <select
-          value={floorFilter}
-          onChange={(e) => setFloorFilter(e.target.value)}
-        >
-          <option value="all">All Floors</option>
-          <option value="1">Floor 1</option>
-          <option value="2">Floor 2</option>
-          <option value="3">Floor 3</option>
-        </select>
-
-        <select
-          value={wardFilter}
-          onChange={(e) => setWardFilter(e.target.value)}
-        >
-          <option value="all">All Wards</option>
-
-          {wards.map((ward) => (
-            <option key={ward} value={ward}>
-              {ward}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-        >
-          <option value="all">All Status</option>
-          <option value="available">Available</option>
-          <option value="occupied">Occupied</option>
-          <option value="cleaning">Cleaning</option>
-          <option value="reserved">Reserved</option>
-        </select>
-
-      </div>
-
-      {/* LEGEND */}
-      <div className="bed-legend">
-        <span>
-          <i className="legend-dot available"></i>
-          Available
-        </span>
-
-        <span>
-          <i className="legend-dot occupied"></i>
-          Occupied
-        </span>
-
-        <span>
-          <i className="legend-dot cleaning"></i>
-          Cleaning
-        </span>
-
-        <span>
-          <i className="legend-dot reserved"></i>
-          Reserved
-        </span>
-      </div>
-
-      {/* BED BOARD */}
-      <div className="compact-bed-board">
-
-        {Object.values(groupedBeds).map((group) => (
-          <section
-            className="ward-section"
-            key={`${group.floor}-${group.ward}`}
-          >
-
-            <div className="ward-heading">
-              <div>
-                <span>Floor {group.floor}</span>
-                <h2>{group.ward}</h2>
-              </div>
-
-              <small>
-                {group.beds.length} beds shown
-              </small>
-            </div>
-
-            <div className="room-list">
-
-              {[...new Set(group.beds.map((bed) => bed.room))].map(
-                (roomNumber) => {
-
-                  const roomBeds = group.beds.filter(
-                    (bed) => bed.room === roomNumber
-                  );
-
-                  return (
-                    <div className="compact-room" key={roomNumber}>
-
-                      <div className="room-number">
-                        <span>ROOM</span>
-                        <strong>{roomNumber}</strong>
-                      </div>
-
-                      <div className="room-beds">
-
-                        {roomBeds.map((bed) => (
-
-                          <button
-                            key={bed.id}
-                            className={`compact-bed ${bed.status}`}
-                            onClick={() => openAllocation(bed)}
-                            title={
-                              bed.status === "occupied"
-                                ? `${bed.patient} — ${bed.doctor}`
-                                : `${statusLabels[bed.status]}`
-                            }
-                          >
-
-                            <span className="compact-bed-icon">
-                              🛏
-                            </span>
-
-                            <strong>{bed.bed}</strong>
-
-                          </button>
-
-                        ))}
-
-                      </div>
-
-                    </div>
-                  );
-                }
-              )}
-
-            </div>
-
-          </section>
-        ))}
-
-        {filteredBeds.length === 0 && (
-          <div className="no-beds">
-            No beds match your current filters.
-          </div>
-        )}
-
-      </div>
-
-      {/* BED DETAILS / ALLOCATION MODAL */}
-      {selectedBed && (
-        <div
-          className="bed-modal-overlay"
-          onClick={closeModal}
-        >
-
-          <div
-            className="bed-allocation-modal"
-            onClick={(e) => e.stopPropagation()}
-          >
-
-            <div className="bed-modal-header">
-
-              <div>
-                <span className="modal-label">
-                  {selectedBed.status === "available"
-                    ? "AVAILABLE BED"
-                    : "BED DETAILS"}
-                </span>
-
-                <h2>
-                  Room {selectedBed.room} · Bed {selectedBed.bed}
-                </h2>
-
-                <p>
-                  Floor {selectedBed.floor} · {selectedBed.ward}
-                </p>
-              </div>
-
-              <button
-                className="modal-close"
-                onClick={closeModal}
-              >
-                ×
-              </button>
-
-            </div>
-
-            {/* OCCUPIED BED */}
-            {selectedBed.status === "occupied" && (
-              <div className="bed-details">
-
-                <div className="bed-detail-status occupied">
-                  OCCUPIED
-                </div>
-
-                <div className="bed-detail-grid">
-
-                  <div>
-                    <span>Patient</span>
-                    <strong>{selectedBed.patient}</strong>
-                  </div>
-
-                  <div>
-                    <span>Doctor</span>
-                    <strong>{selectedBed.doctor}</strong>
-                  </div>
-
-                  <div>
-                    <span>Assigned Staff</span>
-                    <strong>{selectedBed.staff}</strong>
-                  </div>
-
-                  <div>
-                    <span>Bed Type</span>
-                    <strong>{selectedBed.type}</strong>
-                  </div>
-
-                </div>
-
-                <div className="modal-actions">
-
-                  <button
-                    className="secondary-action"
-                    onClick={closeModal}
-                  >
-                    Close
-                  </button>
-
-                  <button
-                    className="primary-action"
-                    onClick={handleDischarge}
-                  >
-                    Discharge Patient
-                  </button>
-
-                </div>
-
-              </div>
-            )}
-
-            {/* CLEANING BED */}
-            {selectedBed.status === "cleaning" && (
-              <div className="bed-details">
-
-                <div className="bed-detail-status cleaning">
-                  CLEANING
-                </div>
-
-                <p>
-                  This bed is currently unavailable while
-                  housekeeping prepares it for the next patient.
-                </p>
-
-                <div className="bed-details-simple">
-                  <span>Assigned Staff</span>
-                  <strong>{selectedBed.staff}</strong>
-                </div>
-
-                <div className="modal-actions">
-
-                  <button
-                    className="secondary-action"
-                    onClick={closeModal}
-                  >
-                    Close
-                  </button>
-
-                  <button
-                    className="primary-action"
-                    onClick={handleMarkAvailable}
-                  >
-                    Mark Available
-                  </button>
-
-                </div>
-
-              </div>
-            )}
-
-            {/* AVAILABLE BED */}
-            {selectedBed.status === "available" && (
-              <div className="allocation-form">
-
-                <div className="bed-detail-status available">
-                  AVAILABLE
-                </div>
-
-                <div className="form-field">
-                  <label>Patient</label>
-
-                  <input
-                    type="text"
-                    value={patientName}
-                    onChange={(e) =>
-                      setPatientName(e.target.value)
-                    }
-                    placeholder="Search or enter patient name"
-                  />
-                </div>
-
-                <div className="form-field">
-                  <label>Doctor</label>
-
-                  <select
-                    value={doctor}
-                    onChange={(e) =>
-                      setDoctor(e.target.value)
-                    }
-                  >
-                    <option value="">
-                      Select doctor
-                    </option>
-
-                    {doctors.map((doctorName) => (
-                      <option
-                        key={doctorName}
-                        value={doctorName}
-                      >
-                        {doctorName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-field">
-                  <label>Assigned Staff</label>
-
-                  <select
-                    value={staff}
-                    onChange={(e) =>
-                      setStaff(e.target.value)
-                    }
-                  >
-                    <option value="">
-                      Select staff
-                    </option>
-
-                    {staffMembers.map((staffName) => (
-                      <option
-                        key={staffName}
-                        value={staffName}
-                      >
-                        {staffName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="modal-actions">
-
-                  <button
-                    className="secondary-action"
-                    onClick={closeModal}
-                  >
-                    Cancel
-                  </button>
-
-                  <button
-                    className="primary-action"
-                    onClick={handleAllocate}
-                    disabled={
-                      !patientName.trim() ||
-                      !doctor ||
-                      !staff
-                    }
-                  >
-                    Allocate Bed
-                  </button>
-
-                </div>
-
-              </div>
-            )}
-
-          </div>
-
-        </div>
-      )}
-
-    </div>
-  );
+  const { user } = useAuth();
+  const canManage = user.permissions.includes('ipd:manage');
+  const canReadPatients = user.permissions.includes('patients:read');
+  const lookups = useBranches();
+  const [branchId, setBranchId] = useState(user.branchId || '');
+  const [beds, setBeds] = useState([]);
+  const [admissions, setAdmissions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [admissionStatus, setAdmissionStatus] = useState('ADMITTED');
+  const [editor, setEditor] = useState(null);
+  const [admit, setAdmit] = useState(false);
+  const [action, setAction] = useState(null);
+  const [details, setDetails] = useState(null);
+  const [bedAction, setBedAction] = useState(null);
+  const refresh = () => setRevision(value => value + 1);
+  const saved = message => { setNotice(message); refresh(); };
+  useEffect(() => {
+    let active = true; setLoading(true); setError('');
+    Promise.all([ipdService.beds({ branchId }), ipdService.admissions({ branchId })]).then(([beds, admissions]) => {
+      if (!Array.isArray(beds) || !Array.isArray(admissions)) throw new Error('Invalid bed board response.');
+      if (active) { setBeds(beds); setAdmissions(admissions); }
+    }).catch(error => { if (active) setError(error.message); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [branchId, revision]);
+  const matches = value => value.toLowerCase().includes(search.trim().toLowerCase());
+  const occupant = bed => admissions.find(a => a.status === 'ADMITTED' && a.currentBed?.id === bed.id);
+  const visibleBeds = beds.filter(bed => (!status || bed.status === status) && matches(`${bedLabel(bed)} ${occupant(bed) ? personName(occupant(bed).patient) : ''}`));
+  const visibleAdmissions = admissions.filter(a => (!admissionStatus || a.status === admissionStatus) && matches(`${personName(a.patient)} ${a.admissionNumber} ${bedLabel(a.currentBed)}`));
+  return <div className="connected-operations"><header className="patient-page-header"><div><h1>Bed management</h1><p>Live bed availability, patient admissions and transfers.</p></div>{canManage && <div className="operations-actions"><button className="secondary-action" onClick={() => setEditor({ bed: null })}>Add bed</button><button className="primary-action" disabled={!canReadPatients || loading || !!error} onClick={() => setAdmit(true)}>Admit patient</button></div>}</header>
+    {notice && <p role="status">{notice}</p>}{lookups.error && <p role="alert">Branch options: {lookups.error} <button onClick={lookups.retry}>Retry branches</button></p>}
+    {canManage && !canReadPatients && <p>Patient search permission is needed to create admissions. Existing admissions can still be managed.</p>}
+    <div className="operations-toolbar"><BranchField branches={lookups.branches} value={branchId} onChange={setBranchId} /><label className="scheduling-field">Search beds or patients<input value={search} onChange={event => setSearch(event.target.value)} /></label><label className="scheduling-field">Bed status<select value={status} onChange={event => setStatus(event.target.value)}><option value="">All bed statuses</option>{bedStatuses.map(value => <option key={value} value={value}>{label(value)}</option>)}</select></label><button className="secondary-action" disabled={loading} onClick={refresh}>Refresh board</button></div>
+    <LoadState loading={loading} error={error} retry={refresh}>
+      <div className="operations-summary">{bedStatuses.map(value => <span key={value}>{label(value)}: <strong>{beds.filter(bed => bed.status === value).length}</strong></span>)}</div>
+      <section><h2>Bed board</h2>{!visibleBeds.length && <p>No beds match. Add beds or change your filters.</p>}<div className="operations-grid">{visibleBeds.map(bed => {
+        const admission = occupant(bed);
+        return <article key={bed.id} className="operations-card"><h3>{bedLabel(bed)}</h3><span className={`operations-badge ${bed.status}`}>{label(bed.status)}</span><p>{label(bed.bedType)} · {bed.branch?.name}</p>{admission && <p>{personName(admission.patient)} · {admission.admissionNumber}</p>}
+          {bed.status === 'OCCUPIED' && !admission && <p>Occupied; refresh to retrieve its current admission.</p>}
+          {canManage && <div className="operations-actions"><button className="secondary-action" onClick={() => setEditor({ bed })}>Edit bed</button>{['AVAILABLE', 'MAINTENANCE'].includes(bed.status) && <button className="secondary-action" onClick={() => setBedAction({ bed, status: bed.status === 'AVAILABLE' ? 'MAINTENANCE' : 'AVAILABLE' })}>{bed.status === 'AVAILABLE' ? 'Mark maintenance' : 'Mark available'}</button>}</div>}
+        </article>;
+      })}</div></section>
+      <section><h2>Admissions</h2><label className="scheduling-field">Admission status<select value={admissionStatus} onChange={event => setAdmissionStatus(event.target.value)}><option value="">All admissions</option>{['ADMITTED', 'DISCHARGED', 'CANCELLED'].map(value => <option value={value} key={value}>{label(value)}</option>)}</select></label>
+        {!visibleAdmissions.length ? <p>No admissions match.</p> : <div className="operations-table-wrap"><table className="operations-table"><thead><tr><th>Patient / admission</th><th>Bed</th><th>Status</th><th>Actions</th></tr></thead><tbody>{visibleAdmissions.map(admission => <tr key={admission.id}><td>{personName(admission.patient)}<br />{admission.admissionNumber}</td><td>{bedLabel(admission.currentBed)}</td><td>{label(admission.status)}</td><td><div className="operations-actions"><button className="secondary-action" onClick={() => setDetails(admission.id)}>View history</button>{canManage && admission.status === 'ADMITTED' && <><button className="secondary-action" onClick={() => setAction({ admission, kind: admission.currentBed ? 'transfer' : 'allocate' })}>{admission.currentBed ? 'Transfer' : 'Allocate bed'}</button><button className="secondary-action" onClick={() => setAction({ admission, kind: 'discharge' })}>Discharge</button><button className="secondary-action" onClick={() => setAction({ admission, kind: 'cancel' })}>Cancel admission</button></>}</div></td></tr>)}</tbody></table></div>}
+      </section>
+    </LoadState>
+    {editor && <BedEditor {...editor} defaultBranch={branchId} branches={lookups.branches} saved={saved} onClose={() => setEditor(null)} />}
+    {admit && <AdmissionEditor defaultBranch={branchId} branches={lookups.branches} beds={beds} saved={saved} onClose={() => setAdmit(false)} />}
+    {action && <AdmissionAction action={action} beds={beds} saved={saved} onClose={() => setAction(null)} />}
+    {details && <AdmissionDetails id={details} onClose={() => setDetails(null)} />}
+    {bedAction && <ActionDialog title={`Mark bed ${label(bedAction.status).toLowerCase()}`} submitLabel="Confirm status change" onClose={() => setBedAction(null)} onSubmit={async () => { await ipdService.updateBed(bedAction.bed.id, { status: bedAction.status }); saved('Bed status updated.'); }}><p>{bedLabel(bedAction.bed)} will become {label(bedAction.status).toLowerCase()}.</p></ActionDialog>}
+  </div>;
 }
