@@ -30,3 +30,14 @@ test('IPD client sends real admission operations and does not retry failed write
   assert.equal(calls[2].path, '/ipd/admissions/admission/discharge');
   const count = calls.length; await assert.rejects(api.allocate('conflict', 'bed')); assert.equal(calls.length, count + 1);
 });
+test('emergency uses persisted triage, treatment and outcome endpoints', async () => {
+  const calls = []; globalThis.__emergencyCalls = calls;
+  const transport = `export async function authenticatedRequest(path, options) { globalThis.__emergencyCalls.push({path,options}); return []; }`;
+  const source = (await readFile(new URL('../src/services/emergencyService.js', import.meta.url), 'utf8')).replace("'./authService.js'", JSON.stringify(`data:text/javascript;base64,${Buffer.from(transport).toString('base64')}`));
+  const { emergencyService: api } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+  await api.triage('visit', { priority: 'URGENT' }); await api.startTreatment('visit'); await api.disposition('visit', 'DISCHARGED'); await api.escalate('visit', ' Review ');
+  assert.equal(calls[0].path, '/emergency/visits/visit/triage');
+  assert.equal(calls[1].path, '/emergency/visits/visit/start-treatment');
+  assert.deepEqual(calls[2].options.body, { disposition: 'DISCHARGED' });
+  assert.deepEqual(calls[3].options.body, { reason: 'Review' });
+});
