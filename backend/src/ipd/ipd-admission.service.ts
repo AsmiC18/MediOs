@@ -240,6 +240,15 @@ export class IpdAdmissionService {
     });
   }
 
+  private async lockActiveAdmission(tx: Prisma.TransactionClient, admissionId: string) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'ipd-admission:' + admissionId}))`;
+    const fresh = await tx.ipdAdmission.findUniqueOrThrow({ where: { id: admissionId } });
+    if (fresh.status !== IpdAdmissionStatus.ADMITTED) {
+      throw new BadRequestException('Only active admissions can be changed');
+    }
+    return fresh;
+  }
+
   private async createBedAssignment(
     tx: Prisma.TransactionClient,
     input: {
@@ -420,13 +429,7 @@ export class IpdAdmissionService {
     await this.validateBedForBranch(user, dto.bedId, admission.branchId);
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const freshAdmission = await tx.ipdAdmission.findUniqueOrThrow({
-        where: { id: admissionId },
-      });
-
-      if (freshAdmission.status !== IpdAdmissionStatus.ADMITTED) {
-        throw new BadRequestException('Only active admissions can be allocated a bed');
-      }
+      await this.lockActiveAdmission(tx, admissionId);
 
       const assignment = await this.createBedAssignment(tx, {
         hospitalId: user.hospitalId,
@@ -483,6 +486,7 @@ export class IpdAdmissionService {
     await this.validateBedForBranch(user, dto.newBedId, admission.branchId);
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      await this.lockActiveAdmission(tx, admissionId);
       const activeAssignment = await this.getActiveAssignment(tx, admissionId);
 
       if (!activeAssignment) {
@@ -547,13 +551,7 @@ export class IpdAdmissionService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const fresh = await tx.ipdAdmission.findUniqueOrThrow({
-        where: { id: admissionId },
-      });
-
-      if (fresh.status !== IpdAdmissionStatus.ADMITTED) {
-        throw new BadRequestException('Only active admissions can be discharged');
-      }
+      await this.lockActiveAdmission(tx, admissionId);
 
       const activeAssignment = await this.getActiveAssignment(tx, admissionId);
       const now = new Date();
@@ -608,6 +606,7 @@ export class IpdAdmissionService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      await this.lockActiveAdmission(tx, admissionId);
       const activeAssignment = await this.getActiveAssignment(tx, admissionId);
       const now = new Date();
 

@@ -8,6 +8,7 @@ import { ConflictException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { failIfDatabaseUnavailable } from '../test-support/database-integration-test.util';
 import { IpdAdmissionService } from './ipd-admission.service';
+import { IpdBedService } from './ipd-bed.service';
 
 describe('IPD admission concurrency (integration)', () => {
   const prisma = new PrismaClient();
@@ -207,6 +208,43 @@ describe('IPD admission concurrency (integration)', () => {
       branchId,
     });
     expect(second.status).toBe(IpdAdmissionStatus.ADMITTED);
+  });
+
+  it('serializes concurrent transfers and discharge without leaking occupied beds', async () => {
+    if (!dbAvailable) { failIfDatabaseUnavailable(dbAvailable); return; }
+    const patient = await prisma.patient.create({ data: { hospitalId, branchId, firstName: 'Transfer test', phone: `transfer-${runId}` } });
+    const beds = await Promise.all(['A', 'B', 'C'].map(bedNumber => prisma.ipdBed.create({ data: { hospitalId, branchId, wardName: 'Transfer test', roomNumber: runId, bedNumber } })));
+    const admission = await service.createAdmission(user(), { patientId: patient.id, branchId, bedId: beds[0].id });
+    await Promise.all([
+      service.transferBed(user(), admission.id, { newBedId: beds[1].id }),
+      service.transferBed(user(), admission.id, { newBedId: beds[2].id }),
+    ]);
+    expect(await prisma.ipdBedAssignment.count({ where: { admissionId: admission.id, releasedAt: null } })).toBe(1);
+    expect(await prisma.ipdBed.count({ where: { id: { in: beds.map(bed => bed.id) }, status: BedStatus.OCCUPIED } })).toBe(1);
+    const current = await service.getAdmission(user(), admission.id);
+    const target = beds.find(bed => bed.id !== current.currentBed?.id)!;
+    const outcomes = await Promise.allSettled([
+      service.transferBed(user(), admission.id, { newBedId: target.id }),
+      service.discharge(user(), admission.id),
+    ]);
+    expect(outcomes[1].status).toBe('fulfilled');
+    expect(await prisma.ipdBedAssignment.count({ where: { admissionId: admission.id, releasedAt: null } })).toBe(0);
+    expect(await prisma.ipdBed.count({ where: { id: { in: beds.map(bed => bed.id) }, status: BedStatus.OCCUPIED } })).toBe(0);
+  });
+
+  it('maintenance and admission compete under the same bed lock', async () => {
+    if (!dbAvailable) { failIfDatabaseUnavailable(dbAvailable); return; }
+    const patient = await prisma.patient.create({ data: { hospitalId, branchId, firstName: 'Maintenance test', phone: `maintenance-${runId}` } });
+    const bed = await prisma.ipdBed.create({ data: { hospitalId, branchId, wardName: 'Maintenance test', roomNumber: runId, bedNumber: '1' } });
+    const bedService = new IpdBedService(prisma as never, new AuditService(prisma as never));
+    const outcomes = await Promise.allSettled([
+      service.createAdmission(user(), { patientId: patient.id, branchId, bedId: bed.id }),
+      bedService.updateBed(user(), bed.id, { status: BedStatus.MAINTENANCE }),
+    ]);
+    expect(outcomes.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    const fresh = await prisma.ipdBed.findUniqueOrThrow({ where: { id: bed.id } });
+    const assignments = await prisma.ipdBedAssignment.count({ where: { bedId: bed.id, releasedAt: null } });
+    expect(assignments).toBe(fresh.status === BedStatus.OCCUPIED ? 1 : 0);
   });
 
   it('allows concurrent admissions for different patients', async () => {

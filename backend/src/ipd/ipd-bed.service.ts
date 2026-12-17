@@ -17,6 +17,7 @@ import { BedQueryDto } from './dto/bed-query.dto';
 import { CreateBedDto } from './dto/create-bed.dto';
 import { UpdateBedDto } from './dto/update-bed.dto';
 import { isAllowedBedStatusTransition } from './utils/bed-status-transitions.util';
+import { lockBedRow } from './utils/bed-lock.util';
 
 type AuthenticatedUser = {
   sub: string;
@@ -114,7 +115,9 @@ export class IpdBedService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
-        throw new ConflictException('A bed with this ward/room/bed number already exists');
+        throw new ConflictException(
+          'A bed with this ward/room/bed number already exists',
+        );
       }
 
       throw error;
@@ -129,14 +132,14 @@ export class IpdBedService {
     const where = applyBranchScope(user, {
       hospitalId: user.hospitalId,
       ...(query.branchId !== undefined && { branchId: query.branchId }),
-        ...(query.wardName !== undefined && {
-          wardName: {
-            equals: query.wardName,
-            mode: Prisma.QueryMode.insensitive,
-          },
-        }),
-        ...(query.status !== undefined && { status: query.status }),
-        ...(query.bedType !== undefined && { bedType: query.bedType }),
+      ...(query.wardName !== undefined && {
+        wardName: {
+          equals: query.wardName,
+          mode: Prisma.QueryMode.insensitive,
+        },
+      }),
+      ...(query.status !== undefined && { status: query.status }),
+      ...(query.bedType !== undefined && { bedType: query.bedType }),
     });
 
     return this.prisma.ipdBed.findMany({
@@ -160,42 +163,49 @@ export class IpdBedService {
 
   async updateBed(user: AuthenticatedUser, bedId: string, dto: UpdateBedDto) {
     const existing = await this.findOwnedBed(user, bedId);
-
-    if (dto.status !== undefined) {
-      if (existing.status === BedStatus.OCCUPIED) {
-        throw new BadRequestException(
-          'Cannot change status of an occupied bed directly; discharge or transfer the patient first',
-        );
-      }
-
-      if (
-        !isAllowedBedStatusTransition(existing.status, dto.status) &&
-        existing.status !== dto.status
-      ) {
-        throw new BadRequestException(
-          `Invalid bed status transition from ${existing.status} to ${dto.status}`,
-        );
-      }
-    }
-
     try {
-      const bed = await this.prisma.ipdBed.update({
-        where: { id: bedId },
-        data: {
-          ...(dto.wardName !== undefined && { wardName: dto.wardName.trim() }),
-          ...(dto.roomNumber !== undefined && {
-            roomNumber: dto.roomNumber.trim(),
-          }),
-          ...(dto.bedNumber !== undefined && { bedNumber: dto.bedNumber.trim() }),
-          ...(dto.bedType !== undefined && { bedType: dto.bedType }),
-          ...(dto.status !== undefined && { status: dto.status }),
-          ...(dto.notes !== undefined && { notes: dto.notes }),
-        },
-        include: {
-          branch: {
-            select: { id: true, name: true, code: true },
+      // Share allocation's lock so maintenance cannot race an admission.
+      const bed = await this.prisma.$transaction(async (tx) => {
+        const current = await lockBedRow(tx, bedId);
+        if (dto.status !== undefined) {
+          if (current.status === BedStatus.OCCUPIED) {
+            throw new BadRequestException(
+              'Cannot change status of an occupied bed directly; discharge or transfer the patient first',
+            );
+          }
+
+          if (
+            !isAllowedBedStatusTransition(current.status, dto.status) &&
+            current.status !== dto.status
+          ) {
+            throw new BadRequestException(
+              `Invalid bed status transition from ${current.status} to ${dto.status}`,
+            );
+          }
+        }
+
+        return tx.ipdBed.update({
+          where: { id: bedId },
+          data: {
+            ...(dto.wardName !== undefined && {
+              wardName: dto.wardName.trim(),
+            }),
+            ...(dto.roomNumber !== undefined && {
+              roomNumber: dto.roomNumber.trim(),
+            }),
+            ...(dto.bedNumber !== undefined && {
+              bedNumber: dto.bedNumber.trim(),
+            }),
+            ...(dto.bedType !== undefined && { bedType: dto.bedType }),
+            ...(dto.status !== undefined && { status: dto.status }),
+            ...(dto.notes !== undefined && { notes: dto.notes }),
           },
-        },
+          include: {
+            branch: {
+              select: { id: true, name: true, code: true },
+            },
+          },
+        });
       });
 
       await this.auditService.log({
@@ -217,7 +227,9 @@ export class IpdBedService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
-        throw new ConflictException('A bed with this ward/room/bed number already exists');
+        throw new ConflictException(
+          'A bed with this ward/room/bed number already exists',
+        );
       }
 
       throw error;
@@ -225,20 +237,22 @@ export class IpdBedService {
   }
 
   async deactivateBed(user: AuthenticatedUser, bedId: string) {
-    const existing = await this.findOwnedBed(user, bedId);
+    await this.findOwnedBed(user, bedId);
+    const bed = await this.prisma.$transaction(async (tx) => {
+      const current = await lockBedRow(tx, bedId);
+      if (current.status === BedStatus.OCCUPIED) {
+        throw new ConflictException('Cannot deactivate an occupied bed');
+      }
 
-    if (existing.status === BedStatus.OCCUPIED) {
-      throw new ConflictException('Cannot deactivate an occupied bed');
-    }
-
-    const bed = await this.prisma.ipdBed.update({
-      where: { id: bedId },
-      data: { status: BedStatus.INACTIVE },
-      include: {
-        branch: {
-          select: { id: true, name: true, code: true },
+      return tx.ipdBed.update({
+        where: { id: bedId },
+        data: { status: BedStatus.INACTIVE },
+        include: {
+          branch: {
+            select: { id: true, name: true, code: true },
+          },
         },
-      },
+      });
     });
 
     await this.auditService.log({

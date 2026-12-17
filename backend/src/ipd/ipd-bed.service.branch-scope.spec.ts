@@ -36,6 +36,8 @@ describe('IpdBedService branch scope', () => {
       update: jest.Mock;
     };
     branch: { findUnique: jest.Mock };
+    $transaction: jest.Mock;
+    $executeRaw: jest.Mock;
   };
   let auditService: { log: jest.Mock };
   let service: IpdBedService;
@@ -62,6 +64,8 @@ describe('IpdBedService branch scope', () => {
         update: jest.fn(),
       },
       branch: { findUnique: jest.fn() },
+      $transaction: jest.fn((fn) => fn(prisma)),
+      $executeRaw: jest.fn().mockResolvedValue(1),
     };
     auditService = { log: jest.fn().mockResolvedValue(undefined) };
     service = new IpdBedService(
@@ -132,13 +136,33 @@ describe('IpdBedService branch scope', () => {
       });
 
       expect(bed.branchId).toBe(branchA);
-      expect(prisma.ipdBed.create.mock.calls[0][0].data.branchId).toBe(
-        branchA,
-      );
+      expect(prisma.ipdBed.create.mock.calls[0][0].data.branchId).toBe(branchA);
     });
   });
 
   describe('updateBed and deactivateBed', () => {
+    it('rechecks occupied state after acquiring the allocation lock', async () => {
+      prisma.ipdBed.findUnique
+        .mockResolvedValueOnce(bedA)
+        .mockResolvedValueOnce({ ...bedA, status: BedStatus.OCCUPIED });
+      await expect(
+        service.updateBed(branchUser, bedIdA, {
+          status: BedStatus.MAINTENANCE,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.$executeRaw).toHaveBeenCalled();
+      expect(prisma.ipdBed.update).not.toHaveBeenCalled();
+    });
+
+    it('does not deactivate a bed allocated after the initial ownership check', async () => {
+      prisma.ipdBed.findUnique
+        .mockResolvedValueOnce(bedA)
+        .mockResolvedValueOnce({ ...bedA, status: BedStatus.OCCUPIED });
+      await expect(service.deactivateBed(branchUser, bedIdA)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prisma.ipdBed.update).not.toHaveBeenCalled();
+    });
     it('allows branch user to update own-branch bed', async () => {
       prisma.ipdBed.findUnique.mockResolvedValue(bedA);
       prisma.ipdBed.update.mockResolvedValue({ ...bedA, notes: 'Updated' });
@@ -181,9 +205,9 @@ describe('IpdBedService branch scope', () => {
         status: BedStatus.AVAILABLE,
       });
 
-      await expect(
-        service.deactivateBed(branchUser, bedIdB),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(service.deactivateBed(branchUser, bedIdB)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
 
     it('allows branch user to deactivate own-branch available bed', async () => {
