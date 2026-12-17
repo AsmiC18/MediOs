@@ -41,3 +41,13 @@ test('emergency uses persisted triage, treatment and outcome endpoints', async (
   assert.deepEqual(calls[2].options.body, { disposition: 'DISCHARGED' });
   assert.deepEqual(calls[3].options.body, { reason: 'Review' });
 });
+test('attendance records the authenticated account without accepting a target user or forged times', async () => {
+  const calls = []; globalThis.__attendanceCalls = calls;
+  const transport = `export async function authenticatedRequest(path, options) { globalThis.__attendanceCalls.push({path,options}); return []; }`;
+  const source = (await readFile(new URL('../src/services/attendanceService.js', import.meta.url), 'utf8')).replace("'./authService.js'", JSON.stringify(`data:text/javascript;base64,${Buffer.from(transport).toString('base64')}`));
+  const { attendanceService: api } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+  await api.clockIn('other-user'); await api.clockOut('other-user'); await api.list({ fromDate: '2026-12-17', toDate: '2026-12-17', branchId: '' });
+  assert.deepEqual(calls[0], { path: '/attendance/clock-in', options: { method: 'POST', body: {} } });
+  assert.deepEqual(calls[1], { path: '/attendance/clock-out', options: { method: 'POST' } });
+  assert.equal(calls[2].path, '/attendance?fromDate=2026-12-17&toDate=2026-12-17');
+});

@@ -389,6 +389,9 @@ export class AttendanceService {
   }
 
   async findAll(user: AuthenticatedUser, query: AttendanceQueryDto) {
+    if (query.fromDate && query.toDate && new Date(query.fromDate) > new Date(query.toDate)) {
+      throw new BadRequestException('Start date must not be after end date');
+    }
     if (query.userId) {
       await this.validateScopedUser(user, query.userId);
     }
@@ -413,6 +416,10 @@ export class AttendanceService {
 
     return this.prisma.attendance.findMany({
       where,
+      include: {
+        user: { select: { id: true, name: true } },
+        branch: { select: { id: true, name: true } },
+      },
       orderBy: [{ date: 'desc' }, { clockIn: 'desc' }],
     });
   }

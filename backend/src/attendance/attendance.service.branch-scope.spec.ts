@@ -137,6 +137,18 @@ describe('AttendanceService branch scope', () => {
   });
 
   describe('findAll', () => {
+    it('rejects a reversed attendance date range', async () => {
+      await expect(service.findAll(hospitalWideUser, { fromDate: '2026-12-18', toDate: '2026-12-17' })).rejects.toThrow('Start date');
+      expect(prisma.attendance.findMany).not.toHaveBeenCalled();
+    });
+
+    it('returns only display identity relations with attendance records', async () => {
+      await service.findAll(hospitalWideUser, {});
+      expect(prisma.attendance.findMany.mock.calls[0][0].include).toEqual({
+        user: { select: { id: true, name: true } },
+        branch: { select: { id: true, name: true } },
+      });
+    });
     it('scopes branch user to JWT branch', async () => {
       await service.findAll(branchUser, {});
 
