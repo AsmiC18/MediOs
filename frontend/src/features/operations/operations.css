@@ -1,0 +1,18 @@
+.connected-operations { padding: 24px; color: #173d3b; }
+.operations-toolbar, .operations-actions { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin: 16px 0; }
+.operations-toolbar > label { min-width: 160px; }
+.operations-summary { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
+.operations-summary > span { padding: 14px 20px; background: #e7f1ee; border-radius: 12px; }
+.operations-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.operations-card { padding: 20px; border: 1px solid #ceded8; border-radius: 14px; background: #fff; }
+.operations-card h3 { margin: 0 0 10px; }
+.operations-card p { overflow-wrap: anywhere; }
+.operations-table { width: 100%; border-collapse: collapse; background: white; }
+.operations-table th, .operations-table td { text-align: left; padding: 12px; border-bottom: 1px solid #d9e5e0; vertical-align: top; }
+.operations-table-wrap { overflow-x: auto; margin: 16px 0; }
+.operations-badge { display: inline-block; padding: 4px 9px; border-radius: 12px; background: #e7f1ee; font-size: .85rem; }
+.operations-badge.EMERGENCY, .operations-badge.OCCUPIED { background: #fbe4df; color: #8d3021; }
+.operations-picker { margin: 16px 0; padding: 12px; border: 1px solid #ceded8; border-radius: 10px; }
+.operations-picker .scheduling-patient-results { max-height: 220px; overflow-y: auto; }
+.operations-warning { padding: 12px; background: #fff3d6; border-radius: 8px; }
+@media (max-width: 640px) { .connected-operations { padding: 14px; } .operations-toolbar > label { width: 100%; } }
