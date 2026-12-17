@@ -9,7 +9,8 @@ export const bedLabel = bed => bed ? `${bed.wardName} / ${bed.roomNumber} / ${be
 export const instant = value => value ? new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '—';
 export const utcDay = () => new Date().toISOString().slice(0, 10);
 export function dateRange(fromDate, toDate) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate) || fromDate > toDate) throw new Error('Choose a valid date range.');
+  const valid = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+  if (!valid(fromDate) || !valid(toDate) || fromDate > toDate) throw new Error('Choose a valid date range.');
   return { fromDate, toDate };
 }
 export function availableBeds(beds, branchId) {

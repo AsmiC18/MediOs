@@ -13,7 +13,7 @@ function BedEditor({ bed, defaultBranch, branches, saved, onClose }) {
     if (!body.wardName || !body.roomNumber || !body.bedNumber) throw new Error('Ward, room and bed number are required.');
     if (!bed && !form.branchId) throw new Error('Select a branch.');
     if (bed) await ipdService.updateBed(bed.id, body); else await ipdService.createBed({ ...body, branchId: form.branchId });
-    saved('Bed saved.');
+    saved('Bed saved.', form.branchId);
   }}>
     {!bed && <BranchField required branches={branches} value={form.branchId} onChange={branchId => setForm(previous => ({ ...previous, branchId }))} />}
     <div className="scheduling-form-grid">{[['wardName', 'Ward'], ['roomNumber', 'Room number'], ['bedNumber', 'Bed number']].map(([key, title]) => <label className="scheduling-field" key={key}>{title}<input name={key} value={form[key]} required onChange={change} /></label>)}
@@ -28,15 +28,26 @@ function AdmissionEditor({ defaultBranch, branches, beds, saved, onClose }) {
   const [branchId, setBranchId] = useState(user.branchId || defaultBranch);
   const [bedId, setBedId] = useState('');
   const [reason, setReason] = useState('');
-  return <ActionDialog title="Admit patient" disabled={!patient || !branchId} onClose={onClose} submitLabel="Create admission" onSubmit={async () => {
+  const [options, setOptions] = useState(beds);
+  const [loadingBeds, setLoadingBeds] = useState(true);
+  const [bedError, setBedError] = useState('');
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    let active = true; setLoadingBeds(true); setBedError(''); setOptions([]);
+    ipdService.beds({ branchId }).then(data => { if (!Array.isArray(data)) throw new Error('Invalid bed options.'); if (active) setOptions(data); })
+      .catch(error => { if (active) setBedError(error.message); }).finally(() => { if (active) setLoadingBeds(false); });
+    return () => { active = false; };
+  }, [branchId, revision]);
+  return <ActionDialog title="Admit patient" disabled={!patient || !branchId || loadingBeds || !!bedError} onClose={onClose} submitLabel="Create admission" onSubmit={async () => {
     if (!patient || !branchId) throw new Error('Select patient and branch.');
-    if (bedId && !availableBeds(beds, branchId).some(bed => bed.id === bedId)) throw new Error('Select an available bed in this branch.');
+    if (bedId && !availableBeds(options, branchId).some(bed => bed.id === bedId)) throw new Error('Select an available bed in this branch.');
     await ipdService.createAdmission({ patientId: patient.id, branchId, ...(bedId ? { bedId } : {}), ...(reason.trim() ? { reason: reason.trim() } : {}) });
-    saved('Patient admitted.');
+    saved('Patient admitted.', branchId);
   }}>
     <PatientPicker selected={patient} onSelect={next => { setPatient(next); if (!user.branchId && next.branchId) { setBranchId(next.branchId); setBedId(''); } }} />
     <BranchField required branches={branches} value={branchId} onChange={value => { setBranchId(value); setBedId(''); }} />
-    <label className="scheduling-field">Initial bed<select value={bedId} onChange={event => setBedId(event.target.value)}><option value="">Allocate later</option>{availableBeds(beds, branchId).map(bed => <option key={bed.id} value={bed.id}>{bedLabel(bed)}</option>)}</select></label>
+    {loadingBeds && <p role="status">Loading available beds…</p>}{bedError && <p role="alert">{bedError} <button type="button" onClick={() => setRevision(value => value + 1)}>Retry bed options</button></p>}
+    <label className="scheduling-field">Initial bed<select disabled={loadingBeds || !!bedError} value={bedId} onChange={event => setBedId(event.target.value)}><option value="">Allocate later</option>{availableBeds(options, branchId).map(bed => <option key={bed.id} value={bed.id}>{bedLabel(bed)}</option>)}</select></label>
     <label className="scheduling-field">Admission reason<textarea value={reason} onChange={event => setReason(event.target.value)} /></label>
     <p>Bed availability is checked again when saving. A patient can have only one active admission.</p>
   </ActionDialog>;
@@ -96,7 +107,7 @@ export default function BedBoardPage() {
   const [details, setDetails] = useState(null);
   const [bedAction, setBedAction] = useState(null);
   const refresh = () => setRevision(value => value + 1);
-  const saved = message => { setNotice(message); refresh(); };
+  const saved = (message, targetBranch) => { setNotice(message); if (targetBranch) setBranchId(user.branchId || targetBranch); setSearch(''); setStatus(''); setAdmissionStatus(''); refresh(); };
   useEffect(() => {
     let active = true; setLoading(true); setError('');
     Promise.all([ipdService.beds({ branchId }), ipdService.admissions({ branchId })]).then(([beds, admissions]) => {

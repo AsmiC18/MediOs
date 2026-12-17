@@ -18,6 +18,7 @@ test('triage omits unrecorded values and preserves measured zero saturation and 
 test('attendance date range includes its last day and rejects reversed ranges', () => {
   assert.deepEqual(dateRange('2026-12-17', '2026-12-17'), { fromDate: '2026-12-17', toDate: '2026-12-17' });
   assert.throws(() => dateRange('2026-12-18', '2026-12-17'));
+  assert.throws(() => dateRange('2026-02-31', '2026-03-04'));
 });
 test('IPD client sends real admission operations and does not retry failed writes', async () => {
   const calls = []; globalThis.__ipdCalls = calls;
