@@ -4,6 +4,8 @@ These are connected hospital workflows, using staff authentication and the NestJ
 
 The [OPD check-in and patient queue](OPD.md) is now connected as the next workflow after appointment scheduling.
 
+A curated fictional dataset is available in the dated Checkpoint Demo branch. See [demo login, seeded records and reserved live actions](../backend/DEMO_DATA.md). Use the presenter account to keep the walkthrough scoped to that branch.
+
 | Feature | Route | Demonstrable behavior |
 | --- | --- | --- |
 | Staff management | `/staff/settings/staff` | Search and create accounts, edit details, assign roles/branches, deactivate access. |
