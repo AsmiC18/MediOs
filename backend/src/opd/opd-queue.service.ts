@@ -369,8 +369,6 @@ export class OpdQueueService {
     nextStatus: OpdQueueStatus,
     auditAction: string,
   ) {
-    this.assertValidTransition(entry.status, nextStatus);
-
     const now = new Date();
     const timestampData: Prisma.OpdQueueEntryUpdateInput = {};
 
@@ -386,6 +384,27 @@ export class OpdQueueService {
 
     const updated = await this.prisma
       .$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT "id" FROM "Appointment" WHERE "id" = ${entry.appointmentId} FOR UPDATE`;
+        const appointment = await tx.appointment.findUnique({
+          where: { id: entry.appointmentId },
+        });
+        if (!appointment) throw new NotFoundException('Appointment not found');
+        const changedAppointment =
+          appointment.status !== AppointmentStatus.SCHEDULED ||
+          toQueueDate(appointment.startAt).getTime() !==
+            entry.queueDate.getTime();
+        if (changedAppointment && nextStatus !== OpdQueueStatus.CANCELLED) {
+          throw new ConflictException(
+            'Linked appointment was closed or moved to another queue date. Cancel this queue entry before checking in again.',
+          );
+        }
+        if (!(
+          changedAppointment &&
+          nextStatus === OpdQueueStatus.CANCELLED &&
+          ACTIVE_OPD_QUEUE_STATUSES.includes(entry.status)
+        )) {
+          this.assertValidTransition(entry.status, nextStatus);
+        }
         const queueEntry = await tx.opdQueueEntry.update({
           where: { id: entry.id, status: entry.status },
           data: {

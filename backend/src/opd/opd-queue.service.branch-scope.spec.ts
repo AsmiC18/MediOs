@@ -60,7 +60,12 @@ describe('OpdQueueService branch scope', () => {
         update: jest.fn(),
       },
       appointment: {
-        findUnique: jest.fn(),
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({
+            status: AppointmentStatus.SCHEDULED,
+            startAt: new Date('2026-12-01T10:00:00Z'),
+          }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       branch: { findUnique: jest.fn() },
@@ -235,6 +240,7 @@ describe('OpdQueueService branch scope', () => {
       appointmentId: 'appointment-1',
       patientId: 'patient-1',
       tokenNumber: 1,
+      queueDate: new Date('2026-12-01T00:00:00Z'),
       priority: OpdQueuePriority.NORMAL,
       patient: {},
       appointment: {},

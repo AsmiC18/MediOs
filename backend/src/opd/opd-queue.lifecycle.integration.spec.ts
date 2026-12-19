@@ -488,6 +488,68 @@ describe('OPD queue lifecycle (PostgreSQL integration)', () => {
   });
 
   itDb(
+    'does not complete a cancelled appointment and permits stale consultation cleanup',
+    async () => {
+      const appointment = await createAppointment();
+      try {
+        const entry = await opdQueueService.checkIn(hospitalUser, {
+          appointmentId: appointment.id,
+        });
+        await opdQueueService.callPatient(hospitalUser, entry.id);
+        await opdQueueService.startConsultation(hospitalUser, entry.id);
+        await appointmentsService.cancel(hospitalUser, appointment.id);
+        await expect(
+          opdQueueService.completeConsultation(hospitalUser, entry.id),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(
+          (await opdQueueService.cancelQueueEntry(hospitalUser, entry.id))
+            .status,
+        ).toBe(OpdQueueStatus.CANCELLED);
+        expect(
+          (
+            await prisma.appointment.findUniqueOrThrow({
+              where: { id: appointment.id },
+            })
+          ).status,
+        ).toBe(AppointmentStatus.CANCELLED);
+      } finally {
+        await cleanupAppointmentsAndQueue([appointment.id]);
+      }
+    },
+  );
+
+  itDb(
+    'requires a new token after an appointment moves to another queue date',
+    async () => {
+      const appointment = await createAppointment();
+      try {
+        const entry = await opdQueueService.checkIn(hospitalUser, {
+          appointmentId: appointment.id,
+        });
+        await prisma.appointment.update({
+          where: { id: appointment.id },
+          data: {
+            startAt: new Date('2029-06-16T10:00:00Z'),
+            endAt: new Date('2029-06-16T10:30:00Z'),
+          },
+        });
+        await expect(
+          opdQueueService.callPatient(hospitalUser, entry.id),
+        ).rejects.toBeInstanceOf(ConflictException);
+        await opdQueueService.cancelQueueEntry(hospitalUser, entry.id);
+        const replacement = await opdQueueService.checkIn(hospitalUser, {
+          appointmentId: appointment.id,
+        });
+        expect(replacement.queueDate.toISOString().slice(0, 10)).toBe(
+          '2029-06-16',
+        );
+      } finally {
+        await cleanupAppointmentsAndQueue([appointment.id]);
+      }
+    },
+  );
+
+  itDb(
     'creates only one queue entry when the same appointment is checked in concurrently',
     async () => {
       const appointment = await createAppointment();
