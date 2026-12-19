@@ -26,7 +26,10 @@ describe('OPD queue lifecycle (PostgreSQL integration)', () => {
   const prisma = new PrismaClient();
   const auditService = new AuditService(prisma as never);
   const jobService = new JobService(prisma as never);
-  const outboxService = new DomainEventOutboxService(prisma as never, jobService);
+  const outboxService = new DomainEventOutboxService(
+    prisma as never,
+    jobService,
+  );
   const npsService = new PatientEngagementAppointmentService(jobService);
 
   let appointmentsService: AppointmentsService;
@@ -196,12 +199,24 @@ describe('OPD queue lifecycle (PostgreSQL integration)', () => {
       await prisma.appointment.deleteMany({
         where: { hospitalId: { in: createdHospitalIds } },
       });
-      await prisma.resource.deleteMany({ where: { id: { in: createdResourceIds } } });
-      await prisma.user.deleteMany({ where: { hospitalId: { in: createdHospitalIds } } });
-      await prisma.role.deleteMany({ where: { hospitalId: { in: createdHospitalIds } } });
-      await prisma.patient.deleteMany({ where: { id: { in: createdPatientIds } } });
-      await prisma.branch.deleteMany({ where: { id: { in: createdBranchIds } } });
-      await prisma.hospital.deleteMany({ where: { id: { in: createdHospitalIds } } });
+      await prisma.resource.deleteMany({
+        where: { id: { in: createdResourceIds } },
+      });
+      await prisma.user.deleteMany({
+        where: { hospitalId: { in: createdHospitalIds } },
+      });
+      await prisma.role.deleteMany({
+        where: { hospitalId: { in: createdHospitalIds } },
+      });
+      await prisma.patient.deleteMany({
+        where: { id: { in: createdPatientIds } },
+      });
+      await prisma.branch.deleteMany({
+        where: { id: { in: createdBranchIds } },
+      });
+      await prisma.hospital.deleteMany({
+        where: { id: { in: createdHospitalIds } },
+      });
     } finally {
       await prisma.$disconnect();
     }
@@ -259,78 +274,86 @@ describe('OPD queue lifecycle (PostgreSQL integration)', () => {
     return waiting[0];
   }
 
-  itDb('runs full queue lifecycle with ordering, tokens, and appointment sync', async () => {
-    const appt1 = await createAppointment();
-    const appt2 = await createAppointment();
-    const localIds = [appt1.id, appt2.id];
+  itDb(
+    'runs full queue lifecycle with ordering, tokens, and appointment sync',
+    async () => {
+      const appt1 = await createAppointment();
+      const appt2 = await createAppointment();
+      const localIds = [appt1.id, appt2.id];
 
-    try {
-      const entry1 = await opdQueueService.checkIn(hospitalUser, {
-        appointmentId: appt1.id,
-      });
-      const entry2 = await opdQueueService.checkIn(hospitalUser, {
-        appointmentId: appt2.id,
-      });
-      createdQueueIds.push(entry1.id, entry2.id);
+      try {
+        const entry1 = await opdQueueService.checkIn(hospitalUser, {
+          appointmentId: appt1.id,
+        });
+        const entry2 = await opdQueueService.checkIn(hospitalUser, {
+          appointmentId: appt2.id,
+        });
+        createdQueueIds.push(entry1.id, entry2.id);
 
-      expect(entry1.tokenNumber).toBeLessThan(entry2.tokenNumber);
-      expect(entry1.status).toBe(OpdQueueStatus.WAITING);
-      expect(entry1.patientId).toBe(patientId);
-      expect(entry1.appointmentId).toBe(appt1.id);
-      expect(toQueueDate(new Date(appt1.startAt)).toISOString()).toBe(
-        toQueueDate(new Date(queueDay)).toISOString(),
-      );
+        expect(entry1.tokenNumber).toBeLessThan(entry2.tokenNumber);
+        expect(entry1.status).toBe(OpdQueueStatus.WAITING);
+        expect(entry1.patientId).toBe(patientId);
+        expect(entry1.appointmentId).toBe(appt1.id);
+        expect(toQueueDate(new Date(appt1.startAt)).toISOString()).toBe(
+          toQueueDate(new Date(queueDay)).toISOString(),
+        );
 
-      const queue = await opdQueueService.listQueue(hospitalUser, {
-        date: queueDay,
-        branchId: branchAId,
-      });
-      expect(queue).toHaveLength(2);
-      expect(queue[0]!.tokenNumber).toBeLessThanOrEqual(queue[1]!.tokenNumber);
+        const queue = await opdQueueService.listQueue(hospitalUser, {
+          date: queueDay,
+          branchId: branchAId,
+        });
+        expect(queue).toHaveLength(2);
+        expect(queue[0]!.tokenNumber).toBeLessThanOrEqual(
+          queue[1]!.tokenNumber,
+        );
 
-      await opdQueueService.updatePriority(hospitalUser, entry2.id, {
-        priority: OpdQueuePriority.URGENT,
-      });
+        await opdQueueService.updatePriority(hospitalUser, entry2.id, {
+          priority: OpdQueuePriority.URGENT,
+        });
 
-      const reordered = await opdQueueService.listQueue(hospitalUser, {
-        date: queueDay,
-      });
-      expect(reordered[0]!.id).toBe(entry2.id);
-      expect(reordered[0]!.priority).toBe(OpdQueuePriority.URGENT);
+        const reordered = await opdQueueService.listQueue(hospitalUser, {
+          date: queueDay,
+        });
+        expect(reordered[0]!.id).toBe(entry2.id);
+        expect(reordered[0]!.priority).toBe(OpdQueuePriority.URGENT);
 
-      const next = pickNextWaiting(reordered);
-      expect(next).toBeDefined();
+        const next = pickNextWaiting(reordered);
+        expect(next).toBeDefined();
 
-      const called = await opdQueueService.callPatient(hospitalUser, next!.id);
-      expect(called.status).toBe(OpdQueueStatus.CALLED);
-      expect(called.calledAt).not.toBeNull();
+        const called = await opdQueueService.callPatient(
+          hospitalUser,
+          next!.id,
+        );
+        expect(called.status).toBe(OpdQueueStatus.CALLED);
+        expect(called.calledAt).not.toBeNull();
 
-      const inConsult = await opdQueueService.startConsultation(
-        hospitalUser,
-        next!.id,
-      );
-      expect(inConsult.status).toBe(OpdQueueStatus.IN_CONSULTATION);
+        const inConsult = await opdQueueService.startConsultation(
+          hospitalUser,
+          next!.id,
+        );
+        expect(inConsult.status).toBe(OpdQueueStatus.IN_CONSULTATION);
 
-      const completed = await opdQueueService.completeConsultation(
-        hospitalUser,
-        next!.id,
-      );
-      expect(completed.status).toBe(OpdQueueStatus.COMPLETED);
+        const completed = await opdQueueService.completeConsultation(
+          hospitalUser,
+          next!.id,
+        );
+        expect(completed.status).toBe(OpdQueueStatus.COMPLETED);
 
-      const appointment = await prisma.appointment.findUnique({
-        where: { id: appt1.id },
-      });
-      expect(appointment!.status).toBe(AppointmentStatus.COMPLETED);
+        const appointment = await prisma.appointment.findUnique({
+          where: { id: appt1.id },
+        });
+        expect(appointment!.status).toBe(AppointmentStatus.COMPLETED);
 
-      const row = await prisma.opdQueueEntry.findUnique({
-        where: { id: entry1.id },
-      });
-      expect(row!.hospitalId).toBe(hospitalId);
-      expect(row!.branchId).toBe(branchAId);
-    } finally {
-      await cleanupAppointmentsAndQueue(localIds);
-    }
-  });
+        const row = await prisma.opdQueueEntry.findUnique({
+          where: { id: entry1.id },
+        });
+        expect(row!.hospitalId).toBe(hospitalId);
+        expect(row!.branchId).toBe(branchAId);
+      } finally {
+        await cleanupAppointmentsAndQueue(localIds);
+      }
+    },
+  );
 
   itDb('rejects duplicate check-in and invalid transitions', async () => {
     const appt = await createAppointment();
@@ -351,32 +374,35 @@ describe('OPD queue lifecycle (PostgreSQL integration)', () => {
     }
   });
 
-  itDb('cancels queue entry and marks no-show with appointment update', async () => {
-    const apptCancel = await createAppointment();
-    const apptNoShow = await createAppointment();
-    const ids = [apptCancel.id, apptNoShow.id];
-    try {
-      const cancelEntry = await opdQueueService.checkIn(hospitalUser, {
-        appointmentId: apptCancel.id,
-      });
-      await opdQueueService.cancelQueueEntry(hospitalUser, cancelEntry.id);
-      const cancelled = await prisma.opdQueueEntry.findUnique({
-        where: { id: cancelEntry.id },
-      });
-      expect(cancelled!.status).toBe(OpdQueueStatus.CANCELLED);
+  itDb(
+    'cancels queue entry and marks no-show with appointment update',
+    async () => {
+      const apptCancel = await createAppointment();
+      const apptNoShow = await createAppointment();
+      const ids = [apptCancel.id, apptNoShow.id];
+      try {
+        const cancelEntry = await opdQueueService.checkIn(hospitalUser, {
+          appointmentId: apptCancel.id,
+        });
+        await opdQueueService.cancelQueueEntry(hospitalUser, cancelEntry.id);
+        const cancelled = await prisma.opdQueueEntry.findUnique({
+          where: { id: cancelEntry.id },
+        });
+        expect(cancelled!.status).toBe(OpdQueueStatus.CANCELLED);
 
-      const noShowEntry = await opdQueueService.checkIn(hospitalUser, {
-        appointmentId: apptNoShow.id,
-      });
-      await opdQueueService.markNoShow(hospitalUser, noShowEntry.id);
-      const appt = await prisma.appointment.findUnique({
-        where: { id: apptNoShow.id },
-      });
-      expect(appt!.status).toBe(AppointmentStatus.NO_SHOW);
-    } finally {
-      await cleanupAppointmentsAndQueue(ids);
-    }
-  });
+        const noShowEntry = await opdQueueService.checkIn(hospitalUser, {
+          appointmentId: apptNoShow.id,
+        });
+        await opdQueueService.markNoShow(hospitalUser, noShowEntry.id);
+        const appt = await prisma.appointment.findUnique({
+          where: { id: apptNoShow.id },
+        });
+        expect(appt!.status).toBe(AppointmentStatus.NO_SHOW);
+      } finally {
+        await cleanupAppointmentsAndQueue(ids);
+      }
+    },
+  );
 
   itDb('enforces hospital and branch isolation', async () => {
     const apptA = await createAppointment(branchAId);
@@ -419,11 +445,9 @@ describe('OPD queue lifecycle (PostgreSQL integration)', () => {
               },
             })
           ).id,
-          patientId: (
-            await prisma.patient.findFirst({
-              where: { hospitalId: otherHospitalId },
-            })
-          )!.id,
+          patientId: (await prisma.patient.findFirst({
+            where: { hospitalId: otherHospitalId },
+          }))!.id,
           queueDate: toQueueDate(new Date(`${queueDay}T12:00:00.000Z`)),
           tokenNumber: 99,
           status: OpdQueueStatus.WAITING,
@@ -462,4 +486,55 @@ describe('OPD queue lifecycle (PostgreSQL integration)', () => {
       await cleanupAppointmentsAndQueue(ids);
     }
   });
+
+  itDb(
+    'creates only one queue entry when the same appointment is checked in concurrently',
+    async () => {
+      const appointment = await createAppointment();
+      try {
+        const results = await Promise.allSettled([
+          opdQueueService.checkIn(hospitalUser, {
+            appointmentId: appointment.id,
+          }),
+          opdQueueService.checkIn(hospitalUser, {
+            appointmentId: appointment.id,
+          }),
+        ]);
+        expect(
+          results.filter((result) => result.status === 'fulfilled'),
+        ).toHaveLength(1);
+        expect(
+          await prisma.opdQueueEntry.count({
+            where: { appointmentId: appointment.id },
+          }),
+        ).toBe(1);
+      } finally {
+        await cleanupAppointmentsAndQueue([appointment.id]);
+      }
+    },
+  );
+
+  itDb(
+    'rejects duplicate call actions instead of silently overwriting their timestamp',
+    async () => {
+      const appointment = await createAppointment();
+      try {
+        const entry = await opdQueueService.checkIn(hospitalUser, {
+          appointmentId: appointment.id,
+        });
+        const results = await Promise.allSettled([
+          opdQueueService.callPatient(hospitalUser, entry.id),
+          opdQueueService.callPatient(hospitalUser, entry.id),
+        ]);
+        expect(
+          results.filter((result) => result.status === 'fulfilled'),
+        ).toHaveLength(1);
+        expect(
+          (await opdQueueService.getQueueEntry(hospitalUser, entry.id)).status,
+        ).toBe(OpdQueueStatus.CALLED);
+      } finally {
+        await cleanupAppointmentsAndQueue([appointment.id]);
+      }
+    },
+  );
 });

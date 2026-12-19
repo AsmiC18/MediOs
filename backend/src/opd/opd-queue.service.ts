@@ -86,9 +86,11 @@ export class OpdQueueService {
     private readonly auditService: AuditService,
   ) {}
 
-  private formatEntry(entry: Prisma.OpdQueueEntryGetPayload<{
-    include: typeof queueInclude;
-  }>) {
+  private formatEntry(
+    entry: Prisma.OpdQueueEntryGetPayload<{
+      include: typeof queueInclude;
+    }>,
+  ) {
     return {
       id: entry.id,
       hospitalId: entry.hospitalId,
@@ -172,28 +174,37 @@ export class OpdQueueService {
       startAt: Date;
     },
     hospitalId: string,
+    database: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<void> {
     if (appointment.hospitalId !== hospitalId) {
       throw new NotFoundException('Appointment not found');
     }
 
     if (appointment.status === AppointmentStatus.CANCELLED) {
-      throw new BadRequestException('Cancelled appointments cannot be checked in');
+      throw new BadRequestException(
+        'Cancelled appointments cannot be checked in',
+      );
     }
 
     if (appointment.status === AppointmentStatus.NO_SHOW) {
-      throw new BadRequestException('No-show appointments cannot be checked in');
+      throw new BadRequestException(
+        'No-show appointments cannot be checked in',
+      );
     }
 
     if (appointment.status === AppointmentStatus.COMPLETED) {
-      throw new BadRequestException('Completed appointments cannot be checked in');
+      throw new BadRequestException(
+        'Completed appointments cannot be checked in',
+      );
     }
 
     if (appointment.status !== AppointmentStatus.SCHEDULED) {
-      throw new BadRequestException('Appointment is not eligible for OPD check-in');
+      throw new BadRequestException(
+        'Appointment is not eligible for OPD check-in',
+      );
     }
 
-    const existing = await this.prisma.opdQueueEntry.findFirst({
+    const existing = await database.opdQueueEntry.findFirst({
       where: {
         hospitalId,
         appointmentId: appointment.id,
@@ -204,7 +215,9 @@ export class OpdQueueService {
     });
 
     if (existing) {
-      throw new ConflictException('Appointment is already checked in to the OPD queue');
+      throw new ConflictException(
+        'Appointment is already checked in to the OPD queue',
+      );
     }
   }
 
@@ -217,10 +230,12 @@ export class OpdQueueService {
       throw new NotFoundException('Appointment not found');
     }
 
-    await this.assertAppointmentEligibleForCheckIn(appointment, user.hospitalId);
+    await this.assertAppointmentEligibleForCheckIn(
+      appointment,
+      user.hospitalId,
+    );
     assertBranchAccess(user, appointment.branchId);
 
-    const queueDate = toQueueDate(appointment.startAt);
     const now = new Date();
 
     let entry;
@@ -228,6 +243,20 @@ export class OpdQueueService {
     for (let attempt = 0; attempt < MAX_TOKEN_RETRIES; attempt += 1) {
       try {
         entry = await this.prisma.$transaction(async (tx) => {
+          // Serialize check-ins for the same appointment and recheck eligibility
+          // after concurrent appointment changes have committed.
+          await tx.$executeRaw`SELECT "id" FROM "Appointment" WHERE "id" = ${dto.appointmentId} FOR UPDATE`;
+          const fresh = await tx.appointment.findUnique({
+            where: { id: dto.appointmentId },
+          });
+          if (!fresh) throw new NotFoundException('Appointment not found');
+          assertBranchAccess(user, fresh.branchId);
+          await this.assertAppointmentEligibleForCheckIn(
+            fresh,
+            user.hospitalId,
+            tx,
+          );
+          const queueDate = toQueueDate(fresh.startAt);
           const tokenNumber = await this.generateNextTokenNumber(
             tx,
             user.hospitalId,
@@ -237,9 +266,9 @@ export class OpdQueueService {
           return tx.opdQueueEntry.create({
             data: {
               hospitalId: user.hospitalId,
-              branchId: appointment.branchId,
-              appointmentId: appointment.id,
-              patientId: appointment.patientId,
+              branchId: fresh.branchId,
+              appointmentId: fresh.id,
+              patientId: fresh.patientId,
               queueDate,
               tokenNumber,
               status: OpdQueueStatus.WAITING,
@@ -263,7 +292,9 @@ export class OpdQueueService {
           error instanceof Prisma.PrismaClientKnownRequestError &&
           error.code === 'P2002'
         ) {
-          throw new ConflictException('Token generation conflict; please retry check-in');
+          throw new ConflictException(
+            'Token generation conflict; please retry check-in',
+          );
         }
 
         throw error;
@@ -285,7 +316,7 @@ export class OpdQueueService {
         appointmentId: appointment.id,
         patientId: appointment.patientId,
         tokenNumber: entry.tokenNumber,
-        queueDate: queueDate.toISOString().slice(0, 10),
+        queueDate: entry.queueDate.toISOString().slice(0, 10),
       },
     });
 
@@ -353,44 +384,56 @@ export class OpdQueueService {
       timestampData.noShowAt = now;
     }
 
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const queueEntry = await tx.opdQueueEntry.update({
-        where: { id: entry.id },
-        data: {
-          status: nextStatus,
-          ...timestampData,
-        },
-        include: queueInclude,
+    const updated = await this.prisma
+      .$transaction(async (tx) => {
+        const queueEntry = await tx.opdQueueEntry.update({
+          where: { id: entry.id, status: entry.status },
+          data: {
+            status: nextStatus,
+            ...timestampData,
+          },
+          include: queueInclude,
+        });
+
+        if (nextStatus === OpdQueueStatus.COMPLETED) {
+          await tx.appointment.updateMany({
+            where: {
+              id: entry.appointmentId,
+              hospitalId: user.hospitalId,
+              status: AppointmentStatus.SCHEDULED,
+            },
+            data: {
+              status: AppointmentStatus.COMPLETED,
+            },
+          });
+        }
+
+        if (nextStatus === OpdQueueStatus.NO_SHOW) {
+          await tx.appointment.updateMany({
+            where: {
+              id: entry.appointmentId,
+              hospitalId: user.hospitalId,
+              status: AppointmentStatus.SCHEDULED,
+            },
+            data: {
+              status: AppointmentStatus.NO_SHOW,
+            },
+          });
+        }
+
+        return queueEntry;
+      })
+      .catch((error) => {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2025'
+        ) {
+          throw new ConflictException(
+            'Queue entry changed. Refresh the queue before retrying.',
+          );
+        }
+        throw error;
       });
-
-      if (nextStatus === OpdQueueStatus.COMPLETED) {
-        await tx.appointment.updateMany({
-          where: {
-            id: entry.appointmentId,
-            hospitalId: user.hospitalId,
-            status: AppointmentStatus.SCHEDULED,
-          },
-          data: {
-            status: AppointmentStatus.COMPLETED,
-          },
-        });
-      }
-
-      if (nextStatus === OpdQueueStatus.NO_SHOW) {
-        await tx.appointment.updateMany({
-          where: {
-            id: entry.appointmentId,
-            hospitalId: user.hospitalId,
-            status: AppointmentStatus.SCHEDULED,
-          },
-          data: {
-            status: AppointmentStatus.NO_SHOW,
-          },
-        });
-      }
-
-      return queueEntry;
-    });
 
     await this.auditService.log({
       action: auditAction,
@@ -478,13 +521,25 @@ export class OpdQueueService {
       );
     }
 
-    const updated = await this.prisma.opdQueueEntry.update({
-      where: { id: entry.id },
-      data: {
-        priority: dto.priority,
-      },
-      include: queueInclude,
-    });
+    const updated = await this.prisma.opdQueueEntry
+      .update({
+        where: { id: entry.id, status: entry.status, priority: entry.priority },
+        data: {
+          priority: dto.priority,
+        },
+        include: queueInclude,
+      })
+      .catch((error) => {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2025'
+        ) {
+          throw new ConflictException(
+            'Queue entry changed. Refresh the queue before retrying.',
+          );
+        }
+        throw error;
+      });
 
     await this.auditService.log({
       action: 'OPD_QUEUE_PRIORITY_UPDATED',
