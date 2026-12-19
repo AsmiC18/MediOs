@@ -19,6 +19,8 @@ Run the backend with migrated PostgreSQL and an existing active staff account. T
 
 Browser JavaScript can access sessionStorage, so this is not equivalent to an HttpOnly-cookie session. A future backend-for-frontend/cookie integration can improve resistance to token theft through injected scripts. Do not store these tokens in URLs or logs.
 
+The [OPD patient queue](OPD.md) also uses these authenticated requests and requires `opd:read`/`opd:manage` permissions, with `scheduling:read` to select appointments for check-in.
+
 ## Scope
 
 Authentication, [staff management](STAFF_MANAGEMENT.md), [patient registration/search/profiles](PATIENTS.md), [appointment scheduling](SCHEDULING.md), and [staff rosters/leave/doctor links](WORKFORCE.md) are connected to the backend. [Bed management, emergency and attendance](DEMO_SIX_FEATURES.md) now also use real APIs. Staff management is available at `/staff/settings/staff` for users with `users:read`; changes also require `users:manage`. Billing and other hospital modules still need their own API integration and may display demo data. Signup now explains account provisioning instead of suggesting that a patient registration form creates staff accounts. The unused duplicate mock auth provider was removed. WhatsApp routes receive no permission grant.
