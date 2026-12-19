@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { eligibleAppointments, orderQueue, queueActions, queueWindow } from '../src/features/departments/opd/opdData.js';
+import { actionsForEntry, eligibleAppointments, orderQueue, queueActions, queueWindow } from '../src/features/departments/opd/opdData.js';
 
 test('OPD uses UTC appointment days including early morning IST appointments', () => {
   assert.deepEqual(queueWindow('2026-12-19'), { startAt: '2026-12-19T00:00:00.000Z', endAt: '2026-12-20T00:00:00.000Z' });
@@ -29,6 +29,14 @@ test('urgent tokens come first without changing the input and terminal visits ha
   assert.deepEqual(queueActions.NO_SHOW, []);
   assert.equal(queueActions.WAITING.includes('complete'), false);
   assert.equal(queueActions.IN_CONSULTATION.includes('cancel'), false);
+});
+test('stale queue visits can be cancelled without completing a closed or rescheduled appointment', () => {
+  const entry = { status: 'IN_CONSULTATION', queueDate: '2026-12-19', appointment: { status: 'CANCELLED', startAt: '2026-12-19T10:00:00Z' } };
+  assert.deepEqual(actionsForEntry(entry), ['cancel']);
+  entry.appointment = { status: 'SCHEDULED', startAt: '2026-12-20T10:00:00Z' };
+  assert.deepEqual(actionsForEntry(entry), ['cancel']);
+  entry.appointment.startAt = '2026-12-19T10:00:00Z';
+  assert.deepEqual(actionsForEntry(entry), ['complete', 'noShow']);
 });
 test('OPD client uses actual lifecycle endpoints and propagates conflicts without retrying', async () => {
   const calls = []; globalThis.__opdCalls = calls;

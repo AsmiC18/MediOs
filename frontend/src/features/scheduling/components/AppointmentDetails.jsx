@@ -44,6 +44,10 @@ export default function AppointmentDetails({ id, onEdit, onSaved, onClose }) {
         <div><dt>Notes</dt><dd>{appointment.notes || "Not recorded"}</dd></div>
         <div><dt>Appointment ID</dt><dd>{appointment.id}</dd></div>
       </dl>
+      {appointment.status === 'SCHEDULED' && user.permissions.includes('opd:read') && user.permissions.includes('opd:manage') && <p><Link
+        to="/staff/departments/opd"
+        state={{ checkInAppointmentId: appointment.id, queueDate: new Date(appointment.startAt).toISOString().slice(0, 10), branchId: appointment.branchId }}
+        onClick={onClose}>Check in for OPD</Link></p>}
       {canManage && appointment.status === "SCHEDULED" && <>
         {pending ? <section className="scheduling-confirmation"><p>Change this appointment to <strong>{statusLabel(pending)}</strong>? This status cannot be reversed from this screen.</p>
           <div className="scheduling-buttons"><button className="secondary-action" disabled={busy} onClick={() => setPending("")}>Keep scheduled</button><button className="primary-action" disabled={busy} onClick={applyStatus}>{busy ? "Saving..." : "Confirm appointment status"}</button></div>

@@ -7,6 +7,12 @@ export const queueActions = {
   COMPLETED: [], NO_SHOW: [], CANCELLED: [],
 };
 export const actionLabels = { call: 'Call patient', start: 'Start consultation', complete: 'Complete consultation', noShow: 'Mark no-show', cancel: 'Cancel queue entry' };
+export function linkedAppointmentChanged(entry) {
+  return entry.appointment.status !== 'SCHEDULED' || entry.appointment.startAt.slice(0, 10) !== entry.queueDate.slice(0, 10);
+}
+export function actionsForEntry(entry) {
+  return activeQueueStates.includes(entry.status) && linkedAppointmentChanged(entry) ? ['cancel'] : queueActions[entry.status] || [];
+}
 export function queueWindow(date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) throw new Error('Choose a valid queue date.');
   const startAt = `${date}T00:00:00.000Z`;
